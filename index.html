@@ -1201,8 +1201,8 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 function flashEl(el) {
   if (!el) return;
   el.classList.remove('anim-flash');
-  void el.offsetWidth;
-  el.classList.add('anim-flash');
+  // Avoid forcing a synchronous layout on every UI refresh in mobile Chrome.
+  requestAnimationFrame(() => { if (el.isConnected) el.classList.add('anim-flash'); });
   setTimeout(() => el.classList.remove('anim-flash'), 600);
 }
 
@@ -1501,16 +1501,33 @@ const previewLabels = {
 function handleFileUpload(kind, input) {
   const file = input.files && input.files[0];
   if (!file) return;
+  if (!file.type || !file.type.startsWith('image/')) { toast('Выберите файл изображения'); input.value=''; return; }
+  // Compress photos before storing them: large phone photos were bloating localStorage
+  // and causing synchronous JSON.stringify/setItem pauses in Chrome.
   const reader = new FileReader();
+  reader.onerror = () => toast('Не удалось прочитать изображение. Попробуйте другое фото.');
   reader.onload = () => {
-    verifUploads[kind] = reader.result;
-    verifUploads[kind + 'Name'] = file.name;
-    const prev = $(previewLabels[kind]);
-    if (prev) {
-      prev.innerHTML = `Загружено: <b>${esc(file.name)}</b><br><img class="doc-thumb" src="${reader.result}" alt="${esc(file.name)}" onclick="openDocViewer('${esc(file.name)}', this.src)">`;
-      flashEl(prev);
-    }
-    toast(`Фото «${file.name}» прикреплено`);
+    const img = new Image();
+    img.onerror = () => toast('Не удалось обработать изображение');
+    img.onload = () => {
+      const maxSide = 1500, scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) { toast('Браузер не смог обработать фото'); return; }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const compressed = canvas.toDataURL('image/jpeg', 0.76);
+      verifUploads[kind] = compressed;
+      verifUploads[kind + 'Name'] = file.name;
+      const prev = $(previewLabels[kind]);
+      if (prev) {
+        prev.innerHTML = `Загружено: <b>${esc(file.name)}</b><br><img class="doc-thumb" src="${compressed}" alt="${esc(file.name)}" onclick="openDocViewer('${esc(file.name)}', this.src)">`;
+        flashEl(prev);
+      }
+      toast(`Фото «${file.name}» прикреплено`);
+    };
+    img.src = reader.result;
   };
   reader.readAsDataURL(file);
 }
@@ -2211,7 +2228,7 @@ function renderMyTickets() {
   db.trips.forEach(t => {
     (t.bookings || []).forEach(b => {
       const bPhone = String(b.phone || '').replace(/\D+/g, '').slice(-10);
-      if (bPhone === activePhone && b.status === 'Оплачена') mine.push({ t, b });
+      if (bPhone === activePhone && !String(b.status || '').startsWith('Отменена')) mine.push({ t, b });
     });
   });
   mine.sort((a, b) => (b.b.created || '').localeCompare(a.b.created || ''));
@@ -3221,8 +3238,10 @@ function submitCardTopUp() {
   if (cvv.length < 3) { toast('Введите 3 цифры CVV'); return; }
   if (sum < 100) { toast('Минимальная сумма пополнения 100 ₸'); return; }
   const last4 = cardDigits.slice(-4);
-  addWalletOp(p, sum, 'Пополнение демо-баланса (без реального списания)', `Карта •••• ${last4}`);
+  const credited = addWalletOp(p, sum, 'Пополнение демо-баланса (без реального списания)', `Карта •••• ${last4}`);
+  if (!credited) { toast('Не удалось пополнить счёт. Проверьте профиль и повторите.'); return; }
   closeCardTopUpModal();
+  updateNavWalletBalance();
   renderWalletModal();
   toast(`Счёт пополнен с карты •••• ${last4} на ${money(sum)}`);
 }
@@ -3247,7 +3266,8 @@ function adminWalletAdjust(mode) {
   }
   const signed = mode === 'debit' ? -sum : sum;
   const label = mode === 'refund' ? 'Возврат от администратора' : mode === 'topup' ? 'Пополнение администратором' : 'Списание администратором';
-  addWalletOp(p, signed, label, note || 'Операция из админ-панели');
+  const changed = addWalletOp(p, signed, label, note || 'Операция из админ-панели');
+  if (!changed) { toast('Баланс не изменён: операция не прошла проверку'); return; }
   pushNotification({
     type: 'info',
     title: label,
@@ -4251,5 +4271,16 @@ function acceptSiteConfirm(){ const fn=siteConfirmAction; closeSiteConfirm(); if
   </div>
  </div>
 </div>
+  <!-- ALI DISPATCH: Supabase connection -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+window.aliSupabase = window.supabase.createClient(
+  'https://ieuygjmnqyktuuszstyi.supabase.co',
+  'sb_publishable_kJI8UU3io6Ufi62wABMGnA_lX57v17F'
+);
+
+console.log('ALI DISPATCH: Supabase initialized');
+</script>
 </body>
 </html>
