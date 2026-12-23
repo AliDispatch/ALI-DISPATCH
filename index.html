@@ -859,7 +859,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
     <label>Номер телефона</label>
     <div class="phone-box"><span class="phone-prefix">+7</span><input id="profilePhone" type="text" inputmode="numeric" maxlength="10" placeholder="7001234567" oninput="cleanPhoneInput(this)"></div>
   </div>
-  <div class="field">
+  <div class="field" id="smsCodeField">
     <label>Код подтверждения по SMS</label>
     <div class="row" style="gap:8px">
       <input id="waCodeInput" type="text" inputmode="numeric" maxlength="8" placeholder="Введите SMS-код" style="flex:1" oninput="cleanDigitsOnlyInput(this)">
@@ -1348,13 +1348,33 @@ function selectRole(role) {
   $('roleDriverBtn').classList.toggle('active', role === 'driver');
   flashEl(role === 'driver' ? $('roleDriverBtn') : $('rolePassengerBtn'));
 }
-function changeRole() {
+async function changeRole() {
   const saved = getActiveProfile();
   if (saved) {
     $('profileName').value = saved.name || '';
     $('profilePhone').value = saved.phone || '';
     selectRole(saved.role || 'passenger');
   }
+  const smsField = $('smsCodeField');
+  const continueBtn = $('verifySmsContinueBtn');
+  const hint = $('waCodeHint');
+  const codeInput = $('waCodeInput');
+  let verifiedSession = false;
+  try {
+    const { data, error } = await window.aliSupabase.auth.getSession();
+    if (error) throw error;
+    const authPhone = aliDigits(data?.session?.user?.phone || '').slice(-10);
+    verifiedSession = !!authPhone && !!saved &&
+      authPhone === aliDigits(saved.phone || '').slice(-10);
+  } catch (error) {
+    console.error('ALI DISPATCH role switch session check failed:', error);
+  }
+  if (codeInput) codeInput.value = '';
+  if (smsField) smsField.classList.toggle('hidden', verifiedSession);
+  if (continueBtn) continueBtn.textContent = verifiedSession ? 'Продолжить' : 'Подтвердить номер и продолжить';
+  if (hint) hint.textContent = verifiedSession
+    ? 'Номер уже подтверждён. Выберите роль — повторный SMS-код не нужен.'
+    : 'Для входа в этот аккаунт подтвердите номер настоящим SMS-кодом.';
   $('profileGate').classList.remove('hidden');
 }
 function resetAccountScopedUI(previousProfile, nextProfile) {
@@ -4070,7 +4090,7 @@ async function sendSMSCode() {
   try {
     const { error } = await window.aliSupabase.auth.signInWithOtp({
       phone: aliE164Phone(phone),
-      options: { shouldCreateUser: true }
+      options: { shouldCreateUser: true, channel: 'sms' }
     });
 
     if (error) throw error;
@@ -4119,11 +4139,12 @@ async function saveProfile() {
       sessionData?.session?.user?.phone || ''
     ).slice(-10);
 
-    // Если пользователь уже авторизован этим номером — просто завершаем вход.
-    if (currentPhone === phone) {
-      _aliSaveLocalProfile();
-      aliSmsRequestPhone = '';
+    // Смена роли без SMS разрешена только при действующей Supabase-сессии
+    // именно этого номера. Введённые цифры в этом режиме не являются кодом.
+    if (currentPhone && currentPhone === phone) {
       $('waCodeInput').value = '';
+      aliSmsRequestPhone = '';
+      _aliSaveLocalProfile();
       return;
     }
 
@@ -4398,8 +4419,10 @@ console.log('ALI DISPATCH: Supabase initialized');
     if (!authPhone || !localProfile || String(localProfile.phone || '').replace(/\\D+/g, '').slice(-10) !== authPhone) {
       $('profileGate').classList.remove('hidden');
       if (authPhone && $('profilePhone')) $('profilePhone').value = authPhone;
+      if (authPhone && $('smsCodeField')) $('smsCodeField').classList.add('hidden');
+      if (authPhone && $('verifySmsContinueBtn')) $('verifySmsContinueBtn').textContent = 'Продолжить';
       if ($('waCodeHint')) $('waCodeHint').textContent = authPhone
-        ? 'Телефон подтверждён. Укажите имя и выберите роль для входа.'
+        ? 'Телефон уже подтверждён. Укажите имя и выберите роль для входа.'
         : 'Для входа необходимо подтвердить номер настоящим SMS-кодом.';
     }
   } catch (error) {
