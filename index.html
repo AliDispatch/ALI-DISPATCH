@@ -4034,86 +4034,135 @@ const _aliSaveLocalProfile = saveProfileLocally;
 let aliSmsRequestPhone = '';
 let aliSmsBusy = false;
 
+function aliDigits(value) {
+  return Array.from(String(value || ''))
+    .filter(ch => ch >= '0' && ch <= '9')
+    .join('');
+}
+
 function aliE164Phone(phone10) {
-  return '+7' + String(phone10 || '').replace(/\\D+/g, '').slice(-10);
+  return '+7' + aliDigits(phone10).slice(-10);
 }
 
 async function sendSMSCode() {
   const name = $('profileName').value.trim();
-  const phone = $('profilePhone').value.trim();
-  if (!name || !isValidPhone10(phone)) {
+  const phone = aliDigits($('profilePhone').value).slice(-10);
+
+  if (!name || phone.length !== 10 || !isValidPhone10(phone)) {
     toast('Сначала укажите имя и корректный номер телефона');
     return;
   }
+
   if (!window.aliSupabase?.auth) {
     toast('Нет соединения с Supabase Auth. Обновите страницу.');
     return;
   }
+
   if (aliSmsBusy) return;
   aliSmsBusy = true;
+
   const btn = $('sendSmsCodeBtn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Отправляем…'; }
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Отправляем…';
+  }
+
   try {
-    const e164 = aliE164Phone(phone);
     const { error } = await window.aliSupabase.auth.signInWithOtp({
-      phone: e164,
+      phone: aliE164Phone(phone),
       options: { shouldCreateUser: true }
     });
+
     if (error) throw error;
+
     aliSmsRequestPhone = phone;
+    $('profilePhone').value = phone;
     $('waCodeInput').value = '';
-    $('waCodeHint').textContent = 'SMS-запрос принят Supabase. Введите код из сообщения и нажмите «Подтвердить номер и продолжить».';
-    toast('Запрос SMS отправлен. Проверьте сообщения.');
+    $('waCodeHint').textContent =
+      'SMS отправлено. Введите шестизначный код и нажмите «Подтвердить номер и продолжить».';
+    toast('SMS отправлено. Проверьте сообщения.');
   } catch (error) {
-    console.error('ALI DISPATCH SMS request failed:', error?.message || 'unknown');
-    $('waCodeHint').textContent = 'Не удалось отправить SMS: ' + (error?.message || 'ошибка провайдера');
-    toast('SMS не отправлено: ' + (error?.message || 'проверьте настройки Auth'));
+    console.error('ALI DISPATCH SMS request failed:', error);
+    const message = error?.message || 'ошибка отправки';
+    $('waCodeHint').textContent = 'Не удалось отправить SMS: ' + message;
+    toast('SMS не отправлено: ' + message);
   } finally {
     aliSmsBusy = false;
-    if (btn) { btn.disabled = false; btn.textContent = 'Получить SMS-код'; }
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Получить SMS-код';
+    }
   }
 }
 
 async function saveProfile() {
   const name = $('profileName').value.trim();
-  const phone = $('profilePhone').value.trim();
-  const token = $('waCodeInput')?.value.trim() || '';
-  if (!name || !isValidPhone10(phone)) {
+  const phone = aliDigits($('profilePhone').value).slice(-10);
+  const token = aliDigits($('waCodeInput')?.value || '');
+
+  if (!name || phone.length !== 10 || !isValidPhone10(phone)) {
     toast('Укажите имя и корректный номер телефона');
     return;
   }
+
   if (!window.aliSupabase?.auth) {
     toast('Supabase Auth ещё не инициализирован');
     return;
   }
+
   try {
-    const { data: sessionData, error: sessionError } = await window.aliSupabase.auth.getSession();
+    const { data: sessionData, error: sessionError } =
+      await window.aliSupabase.auth.getSession();
+
     if (sessionError) throw sessionError;
-    const currentPhone = String(sessionData?.session?.user?.phone || '').replace(/\\D+/g, '').slice(-10);
+
+    const currentPhone = aliDigits(
+      sessionData?.session?.user?.phone || ''
+    ).slice(-10);
+
     if (currentPhone !== phone) {
       if (aliSmsRequestPhone !== phone) {
+        $('profilePhone').value = phone;
         await sendSMSCode();
         return;
       }
-      if (!/^\\d{4,8}$/.test(token)) {
+
+      const tokenIsDigits =
+        token.length >= 4 &&
+        token.length <= 8 &&
+        Array.from(token).every(ch => ch >= '0' && ch <= '9');
+
+      if (!tokenIsDigits) {
+        $('waCodeHint').textContent = 'Введите код из SMS (4–8 цифр).';
         toast('Введите код из SMS');
         return;
       }
+
       const { data, error } = await window.aliSupabase.auth.verifyOtp({
         phone: aliE164Phone(phone),
         token,
         type: 'sms'
       });
+
       if (error) throw error;
-      const verifiedPhone = String(data?.user?.phone || '').replace(/\\D+/g, '').slice(-10);
-      if (verifiedPhone !== phone) throw new Error('Подтверждённый номер не совпадает с введённым');
+
+      const verifiedPhone = aliDigits(
+        data?.user?.phone || data?.session?.user?.phone || ''
+      ).slice(-10);
+
+      if (verifiedPhone !== phone) {
+        throw new Error('Подтверждённый номер не совпадает с введённым');
+      }
     }
+
     _aliSaveLocalProfile();
     aliSmsRequestPhone = '';
     $('waCodeInput').value = '';
   } catch (error) {
-    console.error('ALI DISPATCH SMS verification failed:', error?.message || 'unknown');
-    toast('Не удалось подтвердить номер: ' + (error?.message || 'неверный код'));
+    console.error('ALI DISPATCH SMS verification failed:', error);
+    const message = error?.message || 'неверный или просроченный код';
+    $('waCodeHint').textContent = 'Не удалось подтвердить номер: ' + message;
+    toast('Не удалось подтвердить номер: ' + message);
   }
 }
 
