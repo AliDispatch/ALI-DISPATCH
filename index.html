@@ -4113,59 +4113,65 @@ async function saveProfile() {
   try {
     const { data: sessionData, error: sessionError } =
       await window.aliSupabase.auth.getSession();
-
     if (sessionError) throw sessionError;
 
     const currentPhone = aliDigits(
       sessionData?.session?.user?.phone || ''
     ).slice(-10);
 
-    if (currentPhone !== phone) {
+    // Если пользователь уже авторизован этим номером — просто завершаем вход.
+    if (currentPhone === phone) {
+      _aliSaveLocalProfile();
+      aliSmsRequestPhone = '';
+      $('waCodeInput').value = '';
+      return;
+    }
+
+    // ВАЖНО: если код введён, проверяем его сразу. Не требуем,
+    // чтобы переменная aliSmsRequestPhone сохранилась после перезагрузки вкладки.
+    if (!token) {
       if (aliSmsRequestPhone !== phone) {
         $('profilePhone').value = phone;
         await sendSMSCode();
-        return;
-      }
-
-      const tokenIsDigits =
-        token.length >= 4 &&
-        token.length <= 8 &&
-        Array.from(token).every(ch => ch >= '0' && ch <= '9');
-
-      if (!tokenIsDigits) {
-        $('waCodeHint').textContent = 'Введите код из SMS (4–8 цифр).';
+      } else {
+        $('waCodeHint').textContent = 'Введите шестизначный код из SMS.';
         toast('Введите код из SMS');
-        return;
       }
+      return;
+    }
 
-      const { data, error } = await window.aliSupabase.auth.verifyOtp({
-        phone: aliE164Phone(phone),
-        token,
-        type: 'sms'
-      });
+    if (token.length < 4 || token.length > 8) {
+      $('waCodeHint').textContent = 'Код должен содержать от 4 до 8 цифр.';
+      toast('Проверьте длину SMS-кода');
+      return;
+    }
 
-      if (error) throw error;
+    const { data, error } = await window.aliSupabase.auth.verifyOtp({
+      phone: aliE164Phone(phone),
+      token: token,
+      type: 'sms'
+    });
+    if (error) throw error;
 
-      const verifiedPhone = aliDigits(
-        data?.user?.phone || data?.session?.user?.phone || ''
-      ).slice(-10);
+    const verifiedPhone = aliDigits(
+      data?.user?.phone || data?.session?.user?.phone || ''
+    ).slice(-10);
 
-      if (verifiedPhone !== phone) {
-        throw new Error('Подтверждённый номер не совпадает с введённым');
-      }
+    if (!verifiedPhone || verifiedPhone !== phone) {
+      throw new Error('Supabase не подтвердил введённый номер телефона');
     }
 
     _aliSaveLocalProfile();
     aliSmsRequestPhone = '';
     $('waCodeInput').value = '';
+    $('waCodeHint').textContent = 'Номер подтверждён. Вход выполнен.';
   } catch (error) {
     console.error('ALI DISPATCH SMS verification failed:', error);
-    const message = error?.message || 'неверный или просроченный код';
+    const message = error?.message || 'Неверный или просроченный код';
     $('waCodeHint').textContent = 'Не удалось подтвердить номер: ' + message;
     toast('Не удалось подтвердить номер: ' + message);
   }
 }
-
 function adminCheckBalanceByPhone() {
   if (!adminUnlocked) { toast('Проверка баланса доступна только администратору'); return; }
   const p = $('admCheckBalancePhone').value.trim();
