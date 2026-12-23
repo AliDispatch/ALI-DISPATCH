@@ -1390,7 +1390,7 @@ function resetAccountScopedUI(previousProfile, nextProfile) {
   return true;
 }
 
-function saveProfile() {
+function saveProfileLocally() {
   const name = $('profileName').value.trim();
   const phone = $('profilePhone').value.trim();
   if (!name || !isValidPhone10(phone)) {
@@ -4030,7 +4030,7 @@ function applyBanToDriverByPhone(driverPhone, driverName, hours, reasonText) {
 
 
 // Реальная авторизация по SMS через Supabase Auth. OTP генерирует только Supabase.
-const _aliSaveLocalProfile = saveProfile;
+const _aliSaveLocalProfile = saveProfileLocally;
 let aliSmsRequestPhone = '';
 let aliSmsBusy = false;
 
