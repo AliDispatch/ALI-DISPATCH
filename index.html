@@ -860,15 +860,15 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
     <div class="phone-box"><span class="phone-prefix">+7</span><input id="profilePhone" type="text" inputmode="numeric" maxlength="10" placeholder="7001234567" oninput="cleanPhoneInput(this)"></div>
   </div>
   <div class="field">
-    <label>Демо-код из WhatsApp</label>
+    <label>Код подтверждения по SMS</label>
     <div class="row" style="gap:8px">
-      <input id="waCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="Введите 4-значный код" style="flex:1" oninput="cleanDigitsOnlyInput(this)">
-      <button class="btn small" type="button" style="flex:0 0 auto" onclick="sendDemoWhatsAppCode()">Отправить код в WhatsApp (демо)</button>
+      <input id="waCodeInput" type="text" inputmode="numeric" maxlength="8" placeholder="Введите SMS-код" style="flex:1" oninput="cleanDigitsOnlyInput(this)">
+      <button id="sendSmsCodeBtn" class="btn small" type="button" style="flex:0 0 auto" onclick="sendSMSCode()">Получить SMS-код</button>
     </div>
-    <div id="waCodeHint" class="tiny" style="margin-top:6px">Нажмите «Отправить код в WhatsApp (демо)», чтобы получить код подтверждения номера.</div>
+    <div id="waCodeHint" class="tiny" style="margin-top:6px">Укажите имя и номер, затем запросите настоящий код по SMS.</div>
   </div>
-  <button class="btn green" type="button" style="width:100%" onclick="saveProfile()">Продолжить</button>
-  <p class="tiny">В настоящем запуске добавим подтверждение номера SMS-кодом. Сейчас регистрация локальная.</p>
+  <button id="verifySmsContinueBtn" class="btn green" type="button" style="width:100%" onclick="saveProfile()">Подтвердить номер и продолжить</button>
+  <p class="tiny">Вход защищён кодом Supabase Auth. Код отправляется через ALI DISPATCH SMS.</p>
 </div></div>
 
 <!-- Модалка оформления брони -->
@@ -4029,43 +4029,93 @@ function applyBanToDriverByPhone(driverPhone, driverName, hours, reasonText) {
 }
 
 
-let demoWhatsAppCode = '';
-let demoWhatsAppPhone = '';
+// Реальная авторизация по SMS через Supabase Auth. OTP генерирует только Supabase.
+const _aliSaveLocalProfile = saveProfile;
+let aliSmsRequestPhone = '';
+let aliSmsBusy = false;
 
-function sendDemoWhatsAppCode() {
-  const phone = $('profilePhone').value.trim();
-  if (!isValidPhone10(phone)) {
-    toast('Сначала введите корректный номер (10 цифр после +7)');
-    return;
-  }
-  demoWhatsAppCode = String(Math.floor(1000 + Math.random() * 9000));
-  demoWhatsAppPhone = phone;
-  if ($('waCodeInput')) $('waCodeInput').value = demoWhatsAppCode;
-  if ($('waCodeHint')) {
-    $('waCodeHint').innerHTML = `Демо-код отправлен в WhatsApp на <b>${esc(formatPhone10(phone))}</b>: <b style="color:var(--accent);font-size:14px">${esc(demoWhatsAppCode)}</b> (подставлен автоматически)`;
-  }
-  toast(`Код WhatsApp (демо): ${demoWhatsAppCode}`);
+function aliE164Phone(phone10) {
+  return '+7' + String(phone10 || '').replace(/\\D+/g, '').slice(-10);
 }
 
-const _origSaveProfile = saveProfile;
-saveProfile = function() {
+async function sendSMSCode() {
+  const name = $('profileName').value.trim();
   const phone = $('profilePhone').value.trim();
-  const codeVal = $('waCodeInput') ? $('waCodeInput').value.trim() : '';
-  if (!isValidPhone10(phone)) {
-    toast('Укажите имя и номер телефона');
+  if (!name || !isValidPhone10(phone)) {
+    toast('Сначала укажите имя и корректный номер телефона');
     return;
   }
-  if (!demoWhatsAppCode || demoWhatsAppPhone !== phone) {
-    sendDemoWhatsAppCode();
-    toast('Сформирован демо-код из WhatsApp — нажмите «Продолжить» ещё раз');
+  if (!window.aliSupabase?.auth) {
+    toast('Нет соединения с Supabase Auth. Обновите страницу.');
     return;
   }
-  if (codeVal !== demoWhatsAppCode) {
-    toast('Неверный код из WhatsApp');
+  if (aliSmsBusy) return;
+  aliSmsBusy = true;
+  const btn = $('sendSmsCodeBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Отправляем…'; }
+  try {
+    const e164 = aliE164Phone(phone);
+    const { error } = await window.aliSupabase.auth.signInWithOtp({
+      phone: e164,
+      options: { shouldCreateUser: true }
+    });
+    if (error) throw error;
+    aliSmsRequestPhone = phone;
+    $('waCodeInput').value = '';
+    $('waCodeHint').textContent = 'SMS-запрос принят Supabase. Введите код из сообщения и нажмите «Подтвердить номер и продолжить».';
+    toast('Запрос SMS отправлен. Проверьте сообщения.');
+  } catch (error) {
+    console.error('ALI DISPATCH SMS request failed:', error?.message || 'unknown');
+    $('waCodeHint').textContent = 'Не удалось отправить SMS: ' + (error?.message || 'ошибка провайдера');
+    toast('SMS не отправлено: ' + (error?.message || 'проверьте настройки Auth'));
+  } finally {
+    aliSmsBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Получить SMS-код'; }
+  }
+}
+
+async function saveProfile() {
+  const name = $('profileName').value.trim();
+  const phone = $('profilePhone').value.trim();
+  const token = $('waCodeInput')?.value.trim() || '';
+  if (!name || !isValidPhone10(phone)) {
+    toast('Укажите имя и корректный номер телефона');
     return;
   }
-  return _origSaveProfile();
-};
+  if (!window.aliSupabase?.auth) {
+    toast('Supabase Auth ещё не инициализирован');
+    return;
+  }
+  try {
+    const { data: sessionData, error: sessionError } = await window.aliSupabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    const currentPhone = String(sessionData?.session?.user?.phone || '').replace(/\\D+/g, '').slice(-10);
+    if (currentPhone !== phone) {
+      if (aliSmsRequestPhone !== phone) {
+        await sendSMSCode();
+        return;
+      }
+      if (!/^\\d{4,8}$/.test(token)) {
+        toast('Введите код из SMS');
+        return;
+      }
+      const { data, error } = await window.aliSupabase.auth.verifyOtp({
+        phone: aliE164Phone(phone),
+        token,
+        type: 'sms'
+      });
+      if (error) throw error;
+      const verifiedPhone = String(data?.user?.phone || '').replace(/\\D+/g, '').slice(-10);
+      if (verifiedPhone !== phone) throw new Error('Подтверждённый номер не совпадает с введённым');
+    }
+    _aliSaveLocalProfile();
+    aliSmsRequestPhone = '';
+    $('waCodeInput').value = '';
+  } catch (error) {
+    console.error('ALI DISPATCH SMS verification failed:', error?.message || 'unknown');
+    toast('Не удалось подтвердить номер: ' + (error?.message || 'неверный код'));
+  }
+}
 
 function adminCheckBalanceByPhone() {
   if (!adminUnlocked) { toast('Проверка баланса доступна только администратору'); return; }
@@ -4281,6 +4331,28 @@ window.aliSupabase = window.supabase.createClient(
 );
 
 console.log('ALI DISPATCH: Supabase initialized');
+</script>
+<script>
+// Не позволяем локальному демо-профилю обходить настоящую авторизацию.
+(async function enforceSupabasePhoneSession() {
+  try {
+    const { data, error } = await window.aliSupabase.auth.getSession();
+    if (error) throw error;
+    const authPhone = String(data?.session?.user?.phone || '').replace(/\\D+/g, '').slice(-10);
+    const localProfile = JSON.parse(localStorage.getItem('ali_dispatch_profile_v9') || 'null');
+    if (!authPhone || !localProfile || String(localProfile.phone || '').replace(/\\D+/g, '').slice(-10) !== authPhone) {
+      $('profileGate').classList.remove('hidden');
+      if (authPhone && $('profilePhone')) $('profilePhone').value = authPhone;
+      if ($('waCodeHint')) $('waCodeHint').textContent = authPhone
+        ? 'Телефон подтверждён. Укажите имя и выберите роль для входа.'
+        : 'Для входа необходимо подтвердить номер настоящим SMS-кодом.';
+    }
+  } catch (error) {
+    console.error('ALI DISPATCH session check failed:', error?.message || 'unknown');
+    $('profileGate').classList.remove('hidden');
+    if ($('waCodeHint')) $('waCodeHint').textContent = 'Не удалось проверить сессию Supabase. Обновите страницу.';
+  }
+})();
 </script>
 </body>
 </html>
