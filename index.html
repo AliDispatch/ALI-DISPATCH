@@ -1563,7 +1563,7 @@ function canDriverCreateTrip() {
   return !!(v && !v.blocked && v.status === 'Одобрено' && v.canCreateTrip !== false);
 }
 
-async async function submitVerification() {
+async function submitVerification() {
   const btn = $('submitVerifBtn');
   if (btn && btn.dataset.busy === '1') return;
   const originalLabel = btn ? btn.innerHTML : 'Отправить на модерацию';
