@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ALI DISPATCH · Админ-панель</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:dark;--bg:#0d131b;--panel:#172231;--line:#29384a;--text:#edf3fa;--muted:#9aabbd;--green:#39c98b;--red:#e36b6b;--gold:#e9bd61}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{position:sticky;top:0;background:#111b27;border-bottom:1px solid var(--line);padding:15px 20px;z-index:3}
+.wrap{max-width:1180px;margin:auto;padding:20px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:21px;margin:0}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+button{border:0;border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer;background:#26364a;color:var(--text)}
+button.green{background:#176a4c}button.red{background:#71343b}button:disabled{opacity:.45;cursor:not-allowed}
+.status{display:inline-block;border-radius:30px;padding:4px 9px;background:#4a3a1d;color:#ffda8b;font-size:12px}
+.status.approved{background:#174a38;color:#8cf0c0}.status.rejected{background:#542d33;color:#ffaaaa}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.field{font-size:13px;color:var(--muted);margin:7px 0}.field b{color:var(--text);font-size:15px}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;margin-top:12px}
+.docs a{display:block;color:var(--text);text-decoration:none;background:#101923;border:1px solid var(--line);padding:8px;border-radius:10px}
+.docs img{width:100%;height:115px;object-fit:cover;border-radius:6px;display:block;margin-bottom:6px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#message{padding:12px;border-radius:10px;background:#1b2b3c;margin:14px 0}
+@media(max-width:600px){.wrap{padding:12px}.panel{padding:12px}}
+</style>
+</head>
+<body>
+<header><div class="top"><h1>ALI DISPATCH · Администрирование</h1><div><span id="who" class="muted"></span> <button id="reload">Обновить</button> <button id="logout">Выйти</button></div></div></header>
+<main class="wrap"><div id="message">Проверяем доступ администратора…</div><div class="top"><h2 style="font-size:18px">Заявки водителей</h2><span id="count" class="muted"></span></div><div id="applications"></div></main>
+<script>
+const sb=window.supabase.createClient('https://ieuygjmnqyktuuszstyi.supabase.co','sb_publishable_kJI8UU3io6Ufi62wABMGnA_lX57v17F');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let currentUser=null;
+function msg(s){$('message').textContent=s}
+async function init(){
+ const {data,error}=await sb.auth.getUser();
+ if(error||!data.user){msg('Нет активного входа. Сначала войдите на основном сайте по SMS, затем откройте админку.');return}
+ currentUser=data.user;$('who').textContent=data.user.phone||'Администратор';
+ const {data:roles,error:roleError}=await sb.from('user_roles').select('role').eq('user_id',data.user.id);
+ if(roleError){msg('Не удалось проверить права: '+roleError.message);return}
+ if(!(roles||[]).some(x=>x.role==='admin')){msg('Доступ запрещён: у этого аккаунта нет роли администратора.');return}
+ msg('Доступ подтверждён. Заявки загружаются из общей базы Supabase.');
+ await loadApplications();
+}
+async function loadApplications(){
+ $('applications').innerHTML='<div class="panel muted">Загрузка…</div>';
+ const {data,error}=await sb.from('driver_applications').select('*').order('created_at',{ascending:false});
+ if(error){$('applications').innerHTML='';msg('Ошибка чтения заявок: '+error.message);return}
+ $('count').textContent=(data||[]).length+' всего';
+ if(!data?.length){$('applications').innerHTML='<div class="panel muted">Заявок пока нет. Отправленная с телефона заявка появится здесь.</div>';return}
+ const cards=[];
+ for(const row of data){
+  const a=row.application||{}, docs=a.documents||{}, names=a.documentNames||{};
+  const links=[];
+  for(const [key,label] of [['license','Водительские права'],['tech','Техпаспорт'],['carFront','Авто спереди'],['carBack','Авто сзади'],['carLeft','Авто слева'],['carRight','Авто справа']]){
+   if(!docs[key])continue;
+   const {data:signed,error:signedError}=await sb.storage.from('driver-documents').createSignedUrl(docs[key],3600);
+   if(!signedError&&signed?.signedUrl)links.push('<a href="'+esc(signed.signedUrl)+'" target="_blank" rel="noopener"><img src="'+esc(signed.signedUrl)+'" alt="'+label+'">'+label+'<div class="muted">'+esc(names[key]||'Фото')+'</div></a>');
+   else links.push('<span class="muted">'+label+': документ недоступен ('+esc(signedError?.message||'ошибка')+')</span>');
+  }
+  const state=row.status||'pending',stateText=state==='approved'?'Одобрена':state==='rejected'?'Отклонена':'На модерации';
+  cards.push('<section class="panel"><div class="top"><h3 style="margin:0">'+esc(a.name||'Без имени')+'</h3><span class="status '+esc(state)+'">'+stateText+'</span></div>'+
+   '<div class="grid"><div class="field">Телефон<br><b>'+esc(a.phone||'—')+'</b></div><div class="field">Автомобиль<br><b>'+esc(a.car||'—')+'</b></div><div class="field">Госномер<br><b>'+esc(a.plate||'—')+'</b></div><div class="field">Номер прав<br><b>'+esc(a.licenseNum||'—')+'</b></div><div class="field">Номер техпаспорта<br><b>'+esc(a.techNum||'—')+'</b></div><div class="field">Подана<br><b>'+new Date(row.created_at).toLocaleString('ru-RU')+'</b></div></div>'+
+   '<div class="docs">'+links.join('')+'</div><div class="actions">'+(state==='pending'?'<button class="green" onclick="review(\''+row.user_id+'\',\'approved\')">Одобрить водителя</button><button class="red" onclick="review(\''+row.user_id+'\',\'rejected\')">Отклонить заявку</button>':'<button onclick="review(\''+row.user_id+'\',\'pending\')">Вернуть на модерацию</button>')+'</div></section>');
+ }
+ $('applications').innerHTML=cards.join('');
+}
+async function review(userId,status){
+ const label=status==='approved'?'одобрить':status==='rejected'?'отклонить':'вернуть на модерацию';
+ if(!confirm('Точно '+label+' заявку?'))return;
+ const update={status,updated_at:new Date().toISOString(),reviewed_at:new Date().toISOString(),reviewed_by:currentUser.id};
+ const {error}=await sb.from('driver_applications').update(update).eq('user_id',userId);
+ if(error){msg('Не удалось изменить статус: '+error.message);return}
+ msg('Статус заявки обновлён в общей базе.');await loadApplications();
+}
+$('reload').onclick=loadApplications;
+$('logout').onclick=async()=>{await sb.auth.signOut();location.href='./index.html'};
+init();
+</script>
+</body></html>
