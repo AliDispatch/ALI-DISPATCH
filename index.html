@@ -4249,8 +4249,8 @@ async function syncRemoteData(){
       if($('vPhone'))$('vPhone').value=a.phone||phone;
       if($('car'))$('car').value=a.car||'';
       if($('plate'))$('plate').value=a.plate||'';
-      if($('vCar'))$('vCar').value=a.car||'';
-      if($('vPlate'))$('vPlate').value=a.plate||'';
+      if($('vCar') && document.activeElement !== $('vCar'))$('vCar').value=a.car||'';
+      if($('vPlate') && document.activeElement !== $('vPlate'))$('vPlate').value=a.plate||'';
       if($('vLicense'))$('vLicense').value=a.licenseNum||'';
       if($('vTech'))$('vTech').value=a.techNum||'';
     }
@@ -4368,7 +4368,7 @@ async function syncRemoteData(){
           $('vPhone').value = a.phone || authPhone;
           $('car').value = a.car || '';
           $('plate').value = a.plate || '';
-          if ($('vCar')) $('vCar').value = a.car || '';
+          if ($('vCar') && document.activeElement !== $('vCar')) $('vCar').value = a.car || '';
           if ($('vPlate')) $('vPlate').value = a.plate || '';
           if ($('vLicense')) $('vLicense').value = a.licenseNum || '';
           if ($('vTech')) $('vTech').value = a.techNum || '';
