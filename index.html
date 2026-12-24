@@ -1609,7 +1609,7 @@ async function submitVerification() {
       }
       const blob = await (await fetch(dataUrl)).blob();
       const path = user.id + '/' + Date.now() + '-' + kind + '.jpg';
-      const { error } = await client.storage.from('driver-documents').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+      const { error } = await client.storage.from('driver-documents').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
       if (error) throw error;
       documentPaths[kind] = path;
     }
@@ -1744,13 +1744,7 @@ function syncDriverVerificationUI() {
       if ($('dname') && !$('dname').value.trim()) $('dname').value = prof.name || '';
       if ($('dphone') && phone) $('dphone').value = phone;
     }
-    const otherCarForPhone = (db.trips || []).find(t => String(t.phone || '').replace(/\D+/g, '').slice(-10) === phone);
-    if (!otherCarForPhone) {
-      if ($('vCar')) $('vCar').value = '';
-      if ($('vPlate')) $('vPlate').value = '';
-      if ($('car')) $('car').value = '';
-      if ($('plate')) $('plate').value = '';
-    }
+    // Не очищаем поля авто при перерисовке: пользователь может заполнять заявку.
     return;
   }
 
@@ -4236,6 +4230,10 @@ async function syncRemoteData(){
       if($('vPhone'))$('vPhone').value=a.phone||phone;
       if($('car'))$('car').value=a.car||'';
       if($('plate'))$('plate').value=a.plate||'';
+      if($('vCar'))$('vCar').value=a.car||'';
+      if($('vPlate'))$('vPlate').value=a.plate||'';
+      if($('vLicense'))$('vLicense').value=a.licenseNum||'';
+      if($('vTech'))$('vTech').value=a.techNum||'';
     }
   }
   const remoteTrips=(feedRes.data||[]).map(row=>{
@@ -4351,6 +4349,10 @@ async function syncRemoteData(){
           $('vPhone').value = a.phone || authPhone;
           $('car').value = a.car || '';
           $('plate').value = a.plate || '';
+          if ($('vCar')) $('vCar').value = a.car || '';
+          if ($('vPlate')) $('vPlate').value = a.plate || '';
+          if ($('vLicense')) $('vLicense').value = a.licenseNum || '';
+          if ($('vTech')) $('vTech').value = a.techNum || '';
           if (typeof renderDriver === 'function') renderDriver();
         }
       }
