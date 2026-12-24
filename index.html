@@ -4004,11 +4004,17 @@ function openLegalDocument(section='offer'){
 function closeLegalDocument(){$('legalModal').classList.add('hidden');}
 async function acceptLegalDocuments(){
  if(!$('legalTermsCheck').checked||!$('legalPrivacyCheck').checked){toast('Нужно принять оба документа');return;}
- const {data,error}=await window.aliSupabase.rpc('accept_current_ali_terms');
- if(error){toast('Не удалось сохранить согласие: '+error.message);return;}
- $('legalModal').classList.add('hidden');toast('Согласие сохранено.');
  if($('profileTermsCheck'))$('profileTermsCheck').checked=true;
  if($('profilePrivacyCheck'))$('profilePrivacyCheck').checked=true;
+ const {data:userData}=await window.aliSupabase.auth.getUser();
+ if(userData?.user){
+  const {error}=await window.aliSupabase.rpc('accept_current_ali_terms');
+  if(error){toast('Не удалось сохранить согласие: '+error.message);return;}
+  toast('Согласие сохранено в аккаунте.');
+ }else{
+  toast('Отметки установлены. Согласие сохранится после подтверждения номера по SMS.');
+ }
+ $('legalModal').classList.add('hidden');
 }
 async function ensureTermsAccepted(){
  const {data:userData,error:userError}=await window.aliSupabase.auth.getUser();
