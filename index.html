@@ -1108,8 +1108,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
  <div class="profile-card wallet-modal-card" style="max-width:620px;max-height:90vh;overflow:auto">
   <div class="row" style="margin-bottom:10px"><div><div class="eyebrow">ALI DISPATCH · WALLET</div><h2 style="margin:2px 0 0">Мой счёт</h2></div><button class="btn small" type="button" onclick="closeWalletModal()">Закрыть</button></div>
   <div class="wallet-card"><div class="tiny" id="walletOwnerLabel">Текущий профиль</div><div class="wallet-balance" id="walletBalanceBig">0 ₸</div>
-   <div class="actions" style="margin-top:10px"><button class="btn small green" type="button" onclick="openCardTopUpModal()">Пополнить счёт (демо)</button><button class="btn small" type="button" onclick="walletRequestRefund()">Запрос возврата</button></div>
-   <div class="tiny" style="margin-top:8px">Баланс внутреннего демо-счёта. Реальные платежи не подключены.</div>
+   <div class="actions" style="margin-top:10px"><button class="btn small" type="button" onclick="walletRequestRefund()">Запрос возврата</button></div>
+   <div class="field" style="margin-top:14px"><label for="aliTopupAmount">Сумма пополнения, ₸ (от 1 000 до 100 000)</label><input id="aliTopupAmount" type="number" inputmode="numeric" min="1000" max="100000" step="100" value="1000" placeholder="Например, 2000"></div>
+   <button id="aliTopupButton" class="btn primary" style="width:100%" type="button" onclick="createAliCoinTopup()">Пополнить через Kaspi</button>
+   <div id="aliTopupStatus" class="notice hidden" style="margin-top:10px"></div>
+   <div class="tiny" style="margin-top:8px">После успешной оплаты Ali Coin автоматически поступит на этот счёт.</div>
   </div>
   <button id="walletTransactionsToggle" class="btn wallet-transactions-toggle" type="button" onclick="toggleWalletTransactions()">Транзакции <span id="walletTransactionsChevron">⌄</span></button>
   <div id="walletTransactionsPanel" class="hidden"><div id="walletHistory" style="max-height:38vh;overflow:auto"></div></div>
@@ -3274,22 +3277,69 @@ function renderWalletModal() {
   const items=db.walletLedger.filter(x=>x.phone===p),box=$('walletHistory');
   box.innerHTML=items.length?items.map(x=>`<div class="ledger-row"><div><b>${esc(x.kind)}</b><div class="tiny">${esc(x.note||'—')} · ${fmtDateTime(x.created)}</div></div><div class="${x.amount>=0?'ledger-plus':'ledger-minus'}">${x.amount>=0?'+':''}${money(x.amount)}</div></div>`).join(''):'<div class="empty">Транзакций пока нет.</div>';
 }
-function formatCardNumInput(el) {
-  const d = el.value.replace(/\D+/g, '').slice(0, 16);
-  el.value = d.replace(/(.{4})/g, '$1 ').trim();
+async function createAliCoinTopup() {
+  const amount = Number($('aliTopupAmount')?.value);
+  const button = $('aliTopupButton');
+  const status = $('aliTopupStatus');
+  if (!Number.isSafeInteger(amount) || amount < 1000 || amount > 100000) {
+    toast('Введите сумму от 1 000 до 100 000 ₸'); return;
+  }
+  if (!window.aliSupabase?.auth) { toast('Сначала войдите в аккаунт'); return; }
+  button.disabled = true;
+  button.textContent = 'Создаём счёт…';
+  status.classList.remove('hidden');
+  status.textContent = 'Подготавливаем защищённый счёт Kaspi…';
+  try {
+    const { data, error } = await window.aliSupabase.functions.invoke('qutpay-create-topup', { body: { amount } });
+    if (error || !data?.ok || !data?.payUrl) throw new Error(data?.message || error?.message || 'Не удалось создать счёт');
+    status.innerHTML = '<b>Счёт создан.</b> Перейдите к оплате Kaspi. После подтверждения деньги автоматически поступят на Ali Coin.';
+    const link = document.createElement('a');
+    link.href = data.payUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.className = 'btn primary';
+    link.style.cssText = 'display:block;text-align:center;margin-top:10px;text-decoration:none';
+    link.textContent = 'Открыть оплату Kaspi · ' + money(amount);
+    status.appendChild(link);
+    button.textContent = 'Ожидаем оплату…';
+    pollAliCoinTopup(data.orderId, 0);
+  } catch (e) {
+    status.textContent = e?.message || 'Ошибка создания платежа';
+    toast('Не удалось создать оплату: ' + (e?.message || 'ошибка'));
+    button.disabled = false;
+    button.textContent = 'Пополнить через Kaspi';
+  }
 }
-function formatCardExpInput(el) {
-  const d = el.value.replace(/\D+/g, '').slice(0, 4);
-  el.value = d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d;
-}
-function openCardTopUpModal() {
-  toast('Пополнение через Kaspi пока не подключено. Для теста администратор может зачислить Ali Coin через отдельную админ-панель.');
-}
-function closeCardTopUpModal() {
-  $('cardTopUpModal').classList.add('hidden');
-}
-function submitCardTopUp() {
-  toast('Пополнение банковской картой ещё не подключено. Не вводите данные карты на этом демо-экране. Для теста счёт может пополнить администратор.');
+async function pollAliCoinTopup(orderId, attempt) {
+  if (attempt >= 36) {
+    const b = $('aliTopupButton');
+    if (b) { b.disabled = false; b.textContent = 'Проверить / пополнить ещё'; }
+    return;
+  }
+  try {
+    const { data, error } = await window.aliSupabase.functions.invoke('qutpay-topup-status', { method: 'GET' });
+    if (!error && Array.isArray(data?.topups)) {
+      const item = data.topups.find(x => x.id === orderId);
+      if (item?.status === 'paid') {
+        await syncRemoteData();
+        renderWalletModal();
+        const box = $('aliTopupStatus');
+        if (box) box.textContent = 'Оплата подтверждена! Ali Coin зачислен на ваш счёт.';
+        const b = $('aliTopupButton');
+        if (b) { b.disabled = false; b.textContent = 'Пополнить ещё'; }
+        toast('Ali Coin успешно зачислен!');
+        return;
+      }
+      if (['expired','failed','cancelled'].includes(item?.status)) {
+        const box = $('aliTopupStatus');
+        if (box) box.textContent = 'Счёт не оплачен или срок действия истёк. Создайте новый.';
+        const b = $('aliTopupButton');
+        if (b) { b.disabled = false; b.textContent = 'Пополнить через Kaspi'; }
+        return;
+      }
+    }
+  } catch (_) {}
+  setTimeout(() => pollAliCoinTopup(orderId, attempt + 1), 5000);
 }
 
 function walletRequestRefund() {
