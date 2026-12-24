@@ -1598,6 +1598,10 @@ async function submitVerification() {
   try {
     for (const kind of kinds) {
       const dataUrl = uploads[kind];
+      if (!String(dataUrl).startsWith('data:')) {
+        documentPaths[kind] = dataUrl;
+        continue;
+      }
       const blob = await (await fetch(dataUrl)).blob();
       const path = user.id + '/' + Date.now() + '-' + kind + '.jpg';
       const { error } = await client.storage.from('driver-documents').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
