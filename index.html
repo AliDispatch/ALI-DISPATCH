@@ -1873,7 +1873,7 @@ function renderTrips(list = null, scrollToList = false) {
         </div>
         <div class="tripfoot">
           <span class="tiny">${t.status === 'В пути' ? 'Водитель в пути' : 'Подача к адресу — ориентировочно'}</span>
-          <button class="btn primary" type="button" onclick="openBooking(${t.id})">Выбрать место</button>
+          <button class="btn primary" type="button" onclick="openBooking('${t.id}')">Выбрать место</button>
         </div>
       </div>`).join('');
   }
@@ -2244,7 +2244,8 @@ function renderDriver() {
   syncDriverVerificationUI();
   const box = $('driverTrips');
   if (!box) return;
-  const filtered = db.trips.filter(t => currentDriverTripsTab === 'active' ? t.status !== 'Завершён' : t.status === 'Завершён');
+  const currentPhone=getActivePhone10();
+  const filtered = db.trips.filter(t => (t.remote ? t.driverId===window.aliCurrentUserId : String(t.phone||'').replace(/\D+/g,'').slice(-10)===currentPhone) && (currentDriverTripsTab === 'active' ? t.status !== 'Завершён' && t.status !== 'Отменён' : t.status === 'Завершён'));
   if (!filtered.length) {
     box.innerHTML = currentDriverTripsTab === 'active'
       ? '<div class="empty">Активных поездок пока нет. Опубликуйте поездку выше.</div>'
@@ -2276,7 +2277,7 @@ function renderDriver() {
                   <b>Пассажир ${i + 1}</b>
                   <small>${esc(seat)}</small>
                   <small>Свободно</small>
-                  <button class="btn small" type="button" onclick="toggleDirectPassenger(${t.id},'${seat.replace(/'/g, "\\'")}')">Я нашёл клиента</button>
+                  <button class="btn small" type="button" onclick="toggleDirectPassenger('${t.id}','${seat.replace(/'/g, "\\'")}')">Я нашёл клиента</button>
                 </div>`;
             }
             if (r.kind === 'direct') {
@@ -2286,7 +2287,7 @@ function renderDriver() {
                   <small>${esc(seat)}</small>
                   <small><b>Найден водителем</b></small>
                   <small>Отмечено: ${fmtDateTime(r.created)}</small>
-                  <button class="btn small danger" type="button" onclick="toggleDirectPassenger(${t.id},'${seat.replace(/'/g, "\\'")}')">Отменить клиента</button>
+                  <button class="btn small danger" type="button" onclick="toggleDirectPassenger('${t.id}','${seat.replace(/'/g, "\\'")}')">Отменить клиента</button>
                 </div>`;
             }
             const b = (t.bookings || []).find(x => x.id === r.bookingId);
@@ -2301,7 +2302,7 @@ function renderDriver() {
                   <small>Имя: <b>${esc(b.name)}</b></small>
                   <small>Адрес: <b>${esc(b.pickup)}</b></small>
                   <small>Телефон: <b>${esc(formatPhone10(b.phone))}</b></small>
-                  ${!String(b.status || '').startsWith('Отменена') && t.status !== 'Завершён' ? `<button class="btn small danger" type="button" onclick="openDriverCancelModal(${t.id},'${esc(b.id)}')">Отменить заказ</button>` : ''}
+                  ${!String(b.status || '').startsWith('Отменена') && t.status !== 'Завершён' ? `<button class="btn small danger" type="button" onclick="openDriverCancelModal('${t.id}','${esc(b.id)}')">Отменить заказ</button>` : ''}
                 ` : ''}
               </div>`;
           }).join('')}
@@ -2309,10 +2310,10 @@ function renderDriver() {
         <div class="tripfoot">
           <span class="tiny">Водителю с онлайн-пассажира после вычета комиссии 500 ₸: <b>${money(driverPayout(t))}</b></span>
           <div class="actions">
-            <button class="btn small" type="button" onclick="openEditTimeModal(${t.id})" ${t.status === 'Завершён' ? 'disabled' : ''}>Изменить время</button>
-            <button class="btn small danger" type="button" onclick="openDriverCancelTripModal(${t.id})" ${t.status === 'Завершён' ? 'disabled' : ''}>Отменить рейс полностью</button>
-            <button id="startTripBtn-${t.id}" class="btn small green" type="button" onclick="confirmStartTrip(${t.id})" ${isStarted || t.status === 'Завершён' ? 'disabled' : ''}>${isStarted ? 'Рейс в пути' : 'Начать рейс'}</button>
-            <button class="btn small" type="button" onclick="finishTrip(${t.id})" ${t.status === 'Завершён' ? 'disabled' : ''}>Завершить рейс</button>
+            <button class="btn small" type="button" onclick="openEditTimeModal('${t.id}')" ${t.status === 'Завершён' ? 'disabled' : ''}>Изменить время</button>
+            <button class="btn small danger" type="button" onclick="openDriverCancelTripModal('${t.id}')" ${t.status === 'Завершён' ? 'disabled' : ''}>Отменить рейс полностью</button>
+            <button id="startTripBtn-${t.id}" class="btn small green" type="button" onclick="confirmStartTrip('${t.id}')" ${isStarted || t.status === 'Завершён' ? 'disabled' : ''}>${isStarted ? 'Рейс в пути' : 'Начать рейс'}</button>
+            <button class="btn small" type="button" onclick="finishTrip('${t.id}')" ${t.status === 'Завершён' ? 'disabled' : ''}>Завершить рейс</button>
           </div>
         </div>
       </div>`;
@@ -4314,14 +4315,17 @@ async function syncRemoteData(){
   const {data:authData,error:authError}=await sb.auth.getUser();
   if(authError||!authData?.user)return false;
   const user=authData.user, phone=String(user.phone||'').replace(/\D+/g,'').slice(-10);
-  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes]=await Promise.all([
+  window.aliCurrentUserId=user.id;
+  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes]=await Promise.all([
     sb.from('trip_public_feed').select('*').order('departure_at',{ascending:true}),
     sb.from('trip_seat_occupancy').select('trip_id,seat_number,status'),
     sb.from('bookings').select('*').order('created_at',{ascending:false}),
     sb.rpc('ensure_wallet'),
-    sb.from('wallet_transactions').select('amount,operation_type,comment,created_at').order('created_at',{ascending:false}).limit(100)
+    sb.from('wallet_transactions').select('amount,operation_type,comment,created_at').order('created_at',{ascending:false}).limit(100),
+    sb.rpc('get_my_trip_private_details')
   ]);
   for(const r of [feedRes,seatRes,bookingRes])if(r.error)throw r.error;
+  if(privateRes.error)throw privateRes.error;
   const remoteTrips=(feedRes.data||[]).map(row=>{
     const dt=aliDateTimeParts(row.departure_at);
     const t={id:row.id,remote:true,driverId:row.driver_id,driver:row.driver_name||'Водитель',
@@ -4334,6 +4338,7 @@ async function syncRemoteData(){
     return t;
   });
   const byId=new Map(remoteTrips.map(t=>[String(t.id),t]));
+  for(const detail of privateRes.data||[]){const t=byId.get(String(detail.trip_id));if(t){t.phone=String(detail.driver_phone||'').replace(/\D+/g,'').slice(-10);t.plate=detail.vehicle_plate||'';}}
   for(const seat of seatRes.data||[]){
     const t=byId.get(String(seat.trip_id));if(!t)continue;
     const labels=seatNames(t),label=labels[Number(seat.seat_number)-1];if(!label)continue;
