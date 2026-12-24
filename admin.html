@@ -68,7 +68,17 @@ button:active{transform:scale(.98)}
 <nav class="admin-tabs" id="adminTabs" style="display:none" aria-label="Разделы админки">
  <button type="button" class="active" data-admin-tab="overview" onclick="switchAdminTab('overview')">Обзор</button>
  <button type="button" data-admin-tab="income" onclick="switchAdminTab('income')">Доходы водителей</button>
+ <button type="button" data-admin-tab="users" onclick="switchAdminTab('users')">Пользователи</button>
+ <button type="button" data-admin-tab="suspicious" onclick="switchAdminTab('suspicious')">Подозрительные операции</button>
 </nav>
+<section class="panel" id="usersPanel" style="display:none">
+ <div class="top"><div><h2 style="font-size:18px;margin:0">Зарегистрированные пользователи</h2><div class="muted">Баланс Ali Coin, бронирования, рейсы и блокировки</div></div><button onclick="loadUsers(true)">Обновить</button></div>
+ <div id="usersSummary" class="income-summary"></div><div class="income-toolbar"><input id="usersSearch" type="search" placeholder="Поиск по имени или телефону"><span id="usersCount" class="muted"></span></div><div id="usersListAdmin"></div>
+</section>
+<section class="panel" id="suspiciousPanel" style="display:none">
+ <div class="top"><div><h2 style="font-size:18px;margin:0">Подозрительные операции Ali Coin</h2><div class="muted">Сигналы для ручной проверки, не доказательство нарушения</div></div><button onclick="loadSuspicious()">Обновить</button></div>
+ <div id="suspiciousSummary" class="income-summary"></div><div id="suspiciousList"></div>
+</section>
 <section class="panel" id="incomePanel" style="display:none">
  <div class="top"><div><h2 style="font-size:18px;margin:0">Детализация доходов водителей</h2><div class="muted">Оплаченные онлайн-места и клиенты, отмеченные водителем после выезда</div></div><button onclick="loadIncomeAdmin()">Обновить</button></div>
  <div class="income-toolbar">
@@ -110,6 +120,8 @@ let adminIncomePeriod='month';
 let adminTab='overview';
 let driverApplicationsSignature='';
 let driverApplicationsChannel=null;
+let adminUsersRows=[];
+let suspiciousRows=[];
 function msg(s){$('message').textContent=s}
 async function init(){
  const {data,error}=await sb.auth.getUser();
@@ -121,13 +133,13 @@ async function init(){
  $('walletTools').style.display='block';$('dashboardPanel').style.display='block';$('bookingsPanel').style.display='block';$('financePanel').style.display='block';$('auditPanel').style.display='block';
  msg('Доступ подтверждён. Админ-панель подключена к общей базе Supabase.');
  $('adminTabs').style.display='flex';
- await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications(true)]);
+ await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications(true),loadUsers(true),loadSuspicious()]);
  if(!driverApplicationsChannel){
   driverApplicationsChannel=sb.channel('admin-driver-applications-live')
    .on('postgres_changes',{event:'*',schema:'public',table:'driver_applications'},()=>loadApplications(true))
    .subscribe();
  }
- if(!window.adminApplicationsRefreshTimer){window.adminApplicationsRefreshTimer=setInterval(()=>loadApplications(false),10000);}
+ if(!window.adminApplicationsRefreshTimer){window.adminApplicationsRefreshTimer=setInterval(()=>{loadApplications(false);if(adminTab==='users')loadUsers(false);},15000);}
 }
 
 async function loadDashboard(){
@@ -145,6 +157,53 @@ async function setUserBlock(userId,blocked){
  if(error){msg('Не удалось изменить блокировку: '+error.message);return}
  msg(blocked?'Пользователь заблокирован.':'Блокировка снята.');await loadDashboard();
 }
+
+async function loadUsers(force=false){
+ const box=$('usersListAdmin');if(!box)return;
+ if(force)box.innerHTML='<div class="loading-line"></div><div class="muted">Обновляем список…</div>';
+ const q=($('usersSearch')?.value||'').trim();
+ const {data,error}=await sb.rpc('admin_get_users',{p_search:q||null,p_limit:1000});
+ if(error){box.textContent='Не удалось загрузить пользователей: '+error.message;return;}
+ adminUsersRows=Array.isArray(data)?data:[];renderUsers();
+}
+function renderUsers(){
+ const q=($('usersSearch')?.value||'').trim().toLowerCase();
+ const rows=adminUsersRows.filter(u=>!q||[u.full_name,u.phone].join(' ').toLowerCase().includes(q));
+ const drivers=rows.filter(u=>(u.roles||[]).includes('driver')).length;
+ const passengers=rows.filter(u=>(u.roles||[]).includes('passenger')).length;
+ const blocked=rows.filter(u=>u.is_blocked).length;
+ $('usersCount').textContent=rows.length+' из '+adminUsersRows.length;
+ $('usersSummary').innerHTML=[['Всего аккаунтов',rows.length],['Водители',drivers],['Пассажиры',passengers],['Заблокированы',blocked]].map(([k,v])=>'<div class="income-card"><span class="muted">'+k+'</span><b>'+Number(v).toLocaleString('ru-RU')+'</b></div>').join('');
+ $('usersListAdmin').innerHTML=rows.length?rows.map(u=>{
+  const role=(u.roles||[]).join(', ')||'пользователь';
+  const blockedText=u.is_blocked?(u.blocked_until?'До '+new Date(u.blocked_until).toLocaleString('ru-RU'):'Бессрочно'):'Активен';
+  const button=u.is_blocked?'<button class="green" onclick="setUserBlockDuration(&quot;'+u.id+'&quot;,false)">Разблокировать</button>':'<button class="red" onclick="setUserBlockDuration(&quot;'+u.id+'&quot;,true)">Заблокировать</button>';
+  return '<article class="income-driver"><div class="top"><div><b>'+esc(u.full_name||'Без имени')+'</b><div class="muted">'+esc(u.phone||'Телефон не указан')+' · '+esc(role)+'</div><div class="muted">Регистрация: '+(u.created_at?new Date(u.created_at).toLocaleString('ru-RU'):'—')+' · Активность: '+(u.last_activity?new Date(u.last_activity).toLocaleString('ru-RU'):'—')+'</div></div><span class="status '+(u.is_blocked?'rejected':'approved')+'">'+esc(blockedText)+'</span></div>'+
+  '<div class="income-summary"><div class="income-card"><span class="muted">Ali Coin</span><b>'+Number(u.wallet_balance||0).toLocaleString('ru-RU')+' ₸</b></div><div class="income-card"><span class="muted">Бронирований</span><b>'+Number(u.booking_count||0)+'</b><small>'+Number(u.paid_booking_count||0)+' оплачено</small></div><div class="income-card"><span class="muted">Рейсов водителя</span><b>'+Number(u.driver_trip_count||0)+'</b><small>'+Number(u.active_trip_count||0)+' активных</small></div></div>'+
+  (u.block_reason?'<div class="muted">Причина блокировки: '+esc(u.block_reason)+'</div>':'')+
+  '<div class="income-toolbar"><select id="banDuration-'+u.id+'"><option value="1">1 час</option><option value="6">6 часов</option><option value="24" selected>24 часа</option><option value="72">3 дня</option><option value="168">7 дней</option><option value="720">30 дней</option><option value="permanent">Бессрочно</option></select><input id="banReason-'+u.id+'" placeholder="Причина блокировки" value="'+(u.is_blocked?esc(u.block_reason||''):'')+'">'+button+'</div></article>';
+ }).join(''):'<div class="muted">Пользователей не найдено.</div>';
+}
+async function setUserBlockDuration(userId,blocked){
+ const duration=$('banDuration-'+userId)?.value||'24';
+ const reason=($('banReason-'+userId)?.value||'').trim();
+ if(blocked&&!reason){msg('Укажи причину блокировки для журнала администратора.');return;}
+ if(!confirm(blocked?'Подтвердить блокировку пользователя?':'Снять блокировку пользователя?'))return;
+ const until=blocked&&duration!=='permanent'?new Date(Date.now()+Number(duration)*3600000).toISOString():null;
+ const {error}=await sb.rpc('admin_set_user_block',{p_user_id:userId,p_is_blocked:blocked,p_reason:blocked?reason:null,p_blocked_until:until});
+ if(error){msg('Не удалось изменить блокировку: '+error.message);return;}
+ msg(blocked?'Блокировка применена.':'Пользователь разблокирован.');
+ await Promise.all([loadUsers(true),loadDashboard(),loadAudit()]);
+}
+async function loadSuspicious(){
+ const box=$('suspiciousList');if(!box)return;
+ const {data,error}=await sb.rpc('admin_get_suspicious_transactions',{p_limit:500});
+ if(error){box.textContent='Не удалось проверить операции: '+error.message;return;}
+ suspiciousRows=Array.isArray(data)?data:[];
+ $('suspiciousSummary').innerHTML=[['Сигналов',suspiciousRows.length],['Пользователей',new Set(suspiciousRows.map(x=>x.user_id)).size],['Сумма операций',suspiciousRows.reduce((n,x)=>n+Math.abs(Number(x.amount||0)),0).toLocaleString('ru-RU')+' ₸']].map(([k,v])=>'<div class="income-card"><span class="muted">'+k+'</span><b>'+v+'</b></div>').join('');
+ box.innerHTML=suspiciousRows.length?suspiciousRows.map(x=>'<article class="income-driver"><div class="top"><div><b>'+esc(x.full_name||'Пользователь')+'</b><div class="muted">'+esc(x.phone||'—')+' · '+(x.created_at?new Date(x.created_at).toLocaleString('ru-RU'):'')+'</div></div><b class="income-amount">'+Number(x.amount||0).toLocaleString('ru-RU')+' ₸</b></div><div><b>'+esc(x.operation_type||'Операция')+'</b> · '+esc(x.comment||'')+'</div><ul>'+((x.flags||[]).map(f=>'<li>'+esc(f)+'</li>').join(''))+'</ul><div class="muted">ID операции: '+esc(x.id)+'</div></article>').join(''):'<div class="muted">Автоматических сигналов пока нет.</div>';
+}
+
 async function loadBookings(){
  const {data,error}=await sb.rpc('admin_get_bookings',{p_limit:30});
  if(error){$('adminBookings').textContent='Ошибка: '+error.message;return}
@@ -166,10 +225,10 @@ async function loadAudit(){
 async function reloadAll(){await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications(true)]);if(adminTab==='income')await loadIncomeAdmin();}
 function switchAdminTab(tab){
  adminTab=tab;
- $('incomePanel').style.display=tab==='income'?'block':'none';
+ for(const id of ['incomePanel','usersPanel','suspiciousPanel'])$(id).style.display=((id==='incomePanel'&&tab==='income')||(id==='usersPanel'&&tab==='users')||(id==='suspiciousPanel'&&tab==='suspicious'))?'block':'none';
  for(const id of ['dashboardPanel','bookingsPanel','financePanel','auditPanel','driversPanel','walletTools'])$(id).style.display=tab==='overview'?(id==='dashboardPanel'||id==='walletTools'?'block':''):'none';
  document.querySelectorAll('[data-admin-tab]').forEach(b=>b.classList.toggle('active',b.dataset.adminTab===tab));
- if(tab==='income')loadIncomeAdmin();
+ if(tab==='income')loadIncomeAdmin(); if(tab==='users')loadUsers(true); if(tab==='suspicious')loadSuspicious();
 }
 function adminIncomeRange(period){
  const now=new Date(),start=new Date(now.getFullYear(),now.getMonth(),now.getDate());
@@ -282,6 +341,7 @@ async function review(userId,status){
 $('walletCredit').onclick=adjustWallet;
 async function adjustWallet(){const phone=$('walletPhone').value.replace(/\D+/g,'').slice(-10),amount=Number($('walletAmount').value),comment=$('walletComment').value.trim();if(phone.length!==10||!Number.isSafeInteger(amount)||amount<=0){$('walletResult').textContent='Проверь телефон и сумму.';return;}$('walletCredit').disabled=true;const {data,error}=await sb.rpc('admin_adjust_wallet',{p_phone:phone,p_amount:amount,p_comment:comment||'Тестовое пополнение'});$('walletCredit').disabled=false;if(error){$('walletResult').textContent='Ошибка: '+error.message;return;}$('walletResult').textContent='Зачислено '+amount.toLocaleString('ru-RU')+' ₸. Новый баланс: '+Number(data).toLocaleString('ru-RU')+' ₸.';}
 $('incomeAdminSearch').addEventListener('input',renderAdminIncome);
+$('usersSearch').addEventListener('input',()=>loadUsers(true));
 $('reload').onclick=reloadAll;
 $('logout').onclick=async()=>{await sb.auth.signOut();location.href='./index.html'};
 init();
