@@ -409,7 +409,22 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 .wallet-transactions-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:12px;background:var(--panel);border:1px solid var(--line)}
 .chat-dialog-head{display:flex;flex-direction:column;gap:3px;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:10px}
 
-\n.submit-spinner{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:9px;animation:submitSpin .7s linear infinite}@keyframes submitSpin{to{transform:rotate(360deg)}}\n</style>
+\n.submit-spinner{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:9px;animation:submitSpin .7s linear infinite}@keyframes submitSpin{to{transform:rotate(360deg)}}\n
+.income-more-btn{width:38px;height:38px;min-width:38px;padding:0;font-size:23px;line-height:1;border-radius:12px}
+.driver-income-panel{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.income-period-tabs{margin-bottom:12px}
+.income-summary{margin:10px 0 14px}
+.income-total-card{display:flex;flex-direction:column;gap:5px;padding:16px;border-radius:14px;background:linear-gradient(135deg,rgba(109,88,220,.16),rgba(109,88,220,.04));border:1px solid rgba(125,105,230,.25)}
+.income-total-card strong{font-size:clamp(25px,5vw,34px);letter-spacing:-.5px}
+.income-day{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;background:var(--bg)}
+.income-day-head{padding-bottom:10px;border-bottom:1px solid var(--line)}
+.income-day-head strong{white-space:nowrap}
+.income-trip{padding:12px 0;border-bottom:1px solid var(--line)}
+.income-trip:last-child{border-bottom:0;padding-bottom:0}
+.income-passenger{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;margin-top:8px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.income-phone{font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;color:var(--accent)}
+@media(max-width:520px){.driver-income-panel{padding:10px}.income-passenger{align-items:flex-start;flex-direction:column;gap:4px}.income-day-head{align-items:flex-start}.income-day-head strong{font-size:14px}}
+</style>
 </head>
 <body>
 <header><div class="wrap top">
@@ -639,8 +654,22 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 
   <!-- Активные поездки и предыдущие поездки водителя -->
   <div id="driverTripsPanel" class="panel" style="margin-top:18px">
-    <h2>Мои поездки водителя</h2>
-    <p class="tiny">Когда свободных мест не остаётся, рейс автоматически скрывается из «Поиска поездки» и отмечается как «Все места забронированы».</p>
+    <div class="row" style="align-items:center;gap:10px">
+      <div style="flex:1;min-width:0"><h2 style="margin:0">Мои поездки водителя</h2><p class="tiny" style="margin:5px 0 0">История рейсов и пассажиров сохраняется на сервере.</p></div>
+      <button class="btn small income-more-btn" type="button" title="Детализация дохода" aria-label="Детализация дохода" onclick="toggleDriverIncome()">⋮</button>
+    </div>
+    <div id="driverIncomePanel" class="driver-income-panel hidden">
+      <div class="row" style="align-items:center;margin-bottom:12px"><div><div class="eyebrow">ALI DISPATCH · АНАЛИТИКА</div><h3 style="margin:3px 0 0">Детализация дохода</h3></div><button class="btn small" type="button" onclick="toggleDriverIncome(false)">Свернуть</button></div>
+      <div class="subtabs income-period-tabs">
+        <button id="incomePeriodDay" class="subtab" type="button" onclick="setDriverIncomePeriod('day')">День</button>
+        <button id="incomePeriodWeek" class="subtab" type="button" onclick="setDriverIncomePeriod('week')">Неделя</button>
+        <button id="incomePeriodMonth" class="subtab active" type="button" onclick="setDriverIncomePeriod('month')">Месяц</button>
+      </div>
+      <div id="driverIncomeSummary" class="income-summary"></div>
+      <div id="driverIncomeDetails"><div class="empty">Загружаем статистику…</div></div>
+      <p class="tiny" style="margin:10px 0 0">Учитываются оплаченные онлайн-бронирования по дате отправления. Клиенты, которых водитель отметил вручную, пока не имеют сохранённых контактов и в сумму не входят.</p>
+    </div>
+    <p class="tiny" style="margin-top:12px">Когда свободных мест не остаётся, рейс автоматически скрывается из «Поиска поездки» и отмечается как «Все места забронированы».</p>
     <div class="subtabs">
       <button id="tabDriverActive" type="button" class="subtab active" onclick="setDriverTripsTab('active')">Активные поездки</button>
       <button id="tabDriverPast" type="button" class="subtab" onclick="setDriverTripsTab('past')">Предыдущие поездки</button>
@@ -1164,6 +1193,9 @@ let selectedSeats = [];
 let selectedRole = 'passenger';
 let currentTicketsTab = 'active';
 let currentDriverTripsTab = 'active';
+let driverIncomePeriod = 'month';
+let driverIncomeRows = [];
+let driverIncomeLoading = false;
 let adminUnlocked = false;
 let pendingConfirmAction = null;
 let forceShowVerifForm = false;
@@ -2248,6 +2280,91 @@ function setDriverTripsTab(tab) {
   flashEl(tab === 'active' ? $('tabDriverActive') : $('tabDriverPast'));
   renderDriver();
   flashEl($('driverTrips'));
+}
+
+function driverIncomeDateKey(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');
+  return y+'-'+m+'-'+day;
+}
+function driverIncomeRange(period) {
+  const now=new Date(), start=new Date(now.getFullYear(),now.getMonth(),now.getDate()), end=new Date(start);
+  if(period==='week'){
+    const dow=(start.getDay()+6)%7;
+    start.setDate(start.getDate()-dow);
+  } else if(period==='month') start.setDate(1);
+  end.setDate(end.getDate()+1);
+  return {start,end};
+}
+function driverIncomeDateLabel(key) {
+  const d=new Date(key+'T12:00:00');
+  return d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
+}
+async function toggleDriverIncome(force) {
+  const panel=$('driverIncomePanel');
+  if(!panel)return;
+  const open=force===undefined?panel.classList.contains('hidden'):!!force;
+  panel.classList.toggle('hidden',!open);
+  if(!open)return;
+  flashEl(panel);
+  if(!driverIncomeRows.length) await loadDriverIncome();
+  else renderDriverIncome();
+}
+async function loadDriverIncome() {
+  const out=$('driverIncomeDetails');
+  if(driverIncomeLoading)return;
+  if(!window.aliSupabase){if(out)out.innerHTML='<div class="notice err">Нет соединения с сервером.</div>';return;}
+  driverIncomeLoading=true;
+  if(out)out.innerHTML='<div class="empty"><span class="submit-spinner"></span> Загружаем историю поездок…</div>';
+  try {
+    const {data,error}=await window.aliSupabase.rpc('get_my_driver_income_history');
+    if(error)throw error;
+    driverIncomeRows=Array.isArray(data)?data:[];
+    renderDriverIncome();
+  } catch(e) {
+    console.error('Driver income history:',e);
+    if(out)out.innerHTML='<div class="notice err">Не удалось загрузить доход: '+esc(e.message||'ошибка сервера')+'</div>';
+  } finally {driverIncomeLoading=false;}
+}
+function setDriverIncomePeriod(period) {
+  driverIncomePeriod=period;
+  ['day','week','month'].forEach(p=>$('incomePeriod'+p[0].toUpperCase()+p.slice(1))?.classList.toggle('active',p===period));
+  renderDriverIncome();
+}
+function renderDriverIncome() {
+  const summary=$('driverIncomeSummary'),out=$('driverIncomeDetails');
+  if(!summary||!out)return;
+  const {start,end}=driverIncomeRange(driverIncomePeriod);
+  const rows=driverIncomeRows.filter(r=>{
+    if(!r.departure_at)return false;
+    const d=new Date(r.departure_at);
+    return d>=start&&d<end;
+  });
+  const trips=new Map();
+  rows.forEach(r=>{
+    const key=String(r.trip_id);
+    if(!trips.has(key))trips.set(key,{...r,passengers:[],income:0});
+    const t=trips.get(key);
+    if(r.booking_id){t.passengers.push(r);t.income+=Number(r.price_kzt||0);}
+  });
+  const tripList=[...trips.values()].sort((a,b)=>new Date(b.departure_at)-new Date(a.departure_at));
+  const total=tripList.reduce((s,t)=>s+t.income,0);
+  const passengerCount=tripList.reduce((s,t)=>s+t.passengers.length,0);
+  summary.innerHTML='<div class="income-total-card"><span class="tiny">Доход за '+(driverIncomePeriod==='day'?'сегодня':driverIncomePeriod==='week'?'эту неделю':'этот месяц')+'</span><strong>'+money(total)+'</strong><span class="tiny">'+passengerCount+' оплаченных пассажиров · '+tripList.length+' рейсов</span></div>';
+  if(!tripList.length){out.innerHTML='<div class="empty">За выбранный период поездок пока нет.</div>';return;}
+  const byDay=new Map();
+  tripList.forEach(t=>{const key=driverIncomeDateKey(t.departure_at);if(!byDay.has(key))byDay.set(key,[]);byDay.get(key).push(t);});
+  out.innerHTML=[...byDay.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([day,dayTrips])=>{
+    const dayIncome=dayTrips.reduce((s,t)=>s+t.income,0);
+    const dayPassengers=dayTrips.reduce((s,t)=>s+t.passengers.length,0);
+    return '<div class="income-day"><div class="row income-day-head"><div><b>'+esc(driverIncomeDateLabel(day))+'</b><div class="tiny">'+dayTrips.length+' рейсов · '+dayPassengers+' пассажиров</div></div><strong>'+money(dayIncome)+'</strong></div>'+
+      dayTrips.map(t=>{
+        const time=new Date(t.departure_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+        const people=t.passengers.length?t.passengers.map(p=>'<div class="income-passenger"><div><b>'+esc(p.passenger_name||'Пассажир')+'</b><div class="tiny">Место '+esc(p.seat_number)+' · '+money(t.price_kzt)+'</div></div><a href="tel:'+esc(p.passenger_phone||'')+'" class="income-phone">'+esc(p.passenger_phone||'Номер недоступен')+'</a></div>').join(''):'<div class="tiny" style="margin-top:8px">Оплаченных онлайн-бронирований нет.</div>';
+        return '<div class="income-trip"><div class="row" style="align-items:flex-start"><div style="min-width:0;flex:1"><b>'+esc(t.origin)+' → '+esc(t.destination)+'</b><div class="tiny">'+time+' · '+esc(t.plate_number||'Авто не указано')+'</div></div><b>'+money(t.income)+'</b></div>'+people+'</div>';
+      }).join('')+'</div>';
+  }).join('');
 }
 
 async function toggleDirectPassenger(tripId, seat) {
