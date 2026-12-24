@@ -1575,10 +1575,11 @@ async function submitVerification() {
   if (!car || !isValidPlate(plate)) { toast('Укажите марку/цвет авто и госномер'); return; }
   if (!isValidDocNumber(licenseNum) || !isValidDocNumber(techNum)) { toast('Укажите номер прав и техпаспорта'); return; }
 
-  const kinds = ['license','tech','carFront','carBack','carLeft','carRight'];
+  const kinds = ['driverPhoto','license','tech','carFront','carBack','carLeft','carRight'];
   const prevIdx = db.verifications.findIndex(v => String(v.phone || '').replace(/\D+/g, '').slice(-10) === phone);
   const prev = prevIdx >= 0 ? db.verifications[prevIdx] : null;
   const uploads = {
+    driverPhoto: verifUploads.driverPhoto || (prev && prev.driverPhoto) || '',
     license: verifUploads.license || (prev && prev.licensePhoto) || '',
     tech: verifUploads.tech || (prev && prev.techPhoto) || '',
     carFront: verifUploads.carFront || (prev && prev.carFront) || '',
@@ -1586,7 +1587,7 @@ async function submitVerification() {
     carLeft: verifUploads.carLeft || (prev && prev.carLeft) || '',
     carRight: verifUploads.carRight || (prev && prev.carRight) || ''
   };
-  if (kinds.some(k => !uploads[k])) { toast('Загрузите права, техпаспорт и 4 фото автомобиля'); return; }
+  if (kinds.some(k => !uploads[k])) { toast('Загрузите фото водителя, права, техпаспорт и 4 фото автомобиля'); return; }
 
   const client = window.aliSupabase;
   if (!client) { toast('Нет соединения с сервером. Обновите страницу.'); return; }
@@ -1616,6 +1617,7 @@ async function submitVerification() {
       name, phone, car, plate, licenseNum, techNum,
       documents: documentPaths,
       documentNames: {
+        driverPhoto: verifUploads.driverPhotoName || 'Фото водителя.jpg',
         license: verifUploads.licenseName || 'Права.jpg',
         tech: verifUploads.techName || 'Техпаспорт.jpg',
         carFront: verifUploads.carFrontName || 'Спереди.jpg',
@@ -1632,9 +1634,9 @@ async function submitVerification() {
     const item = {
       id: prev ? prev.id : ('VER-' + Math.random().toString(36).slice(2, 7).toUpperCase()),
       ...application,
-      driverPhoto: verifUploads.driverPhoto || (prev && prev.driverPhoto) || '',
-      licensePhoto: uploads.license, techPhoto: uploads.tech,
-      carFront: uploads.carFront, carBack: uploads.carBack, carLeft: uploads.carLeft, carRight: uploads.carRight,
+      driverPhoto: documentPaths.driverPhoto,
+      licensePhoto: documentPaths.license, techPhoto: documentPaths.tech,
+      carFront: documentPaths.carFront, carBack: documentPaths.carBack, carLeft: documentPaths.carLeft, carRight: documentPaths.carRight,
       status: 'На модерации', canCreateTrip: false, blocked: false, updatedAt: new Date().toISOString()
     };
     if (prevIdx >= 0) db.verifications[prevIdx] = item; else db.verifications.unshift(item);
@@ -2131,7 +2133,7 @@ function showTicket(t, b) {
       <div class="row"><b>Статус</b><span class="pill ${isPaid ? 'green' : 'red'}" style="flex:0 0 auto">${esc(b.status)}</span></div>
       <div class="row" style="margin-top:8px"><b>Цена поездки (+200 ₸)</b><b>${money(b.tripPrice || passengerPrice(t))}</b></div>
       <div class="row" style="margin-top:8px"><b>Оплачена бронь</b><strong class="price">${money(b.amount)}</strong></div>
-      ${isPaid ? `<div class="notice">Контакт водителя: <b>${esc(formatPhone10(t.phone))}</b><br>Госномер: <b>${esc(t.plate)}</b></div>` : ''}
+      ${isPaid ? `<div class="notice">${t.driverPhotoUrl ? `<img src="${esc(t.driverPhotoUrl)}" alt="Фото водителя" style="width:76px;height:76px;object-fit:cover;border-radius:50%;display:block;margin-bottom:8px">` : ''}Контакт водителя: <b>${esc(formatPhone10(t.phone))}</b><br>Госномер: <b>${esc(t.plate)}</b></div>` : ''}
       <p class="tiny">Код билета предъявите водителю при посадке.</p>
       <div class="actions" style="margin-top:12px">
         ${!isPaid ? `<button class="btn green" type="button" onclick="payDemoGroup('${esc(b.id)}')">Оплатить бронь (${money(b.amount)})</button>` : ''}
@@ -4248,7 +4250,7 @@ async function syncRemoteData(){
     return t;
   });
   const byId=new Map(remoteTrips.map(t=>[String(t.id),t]));
-  for(const detail of privateRes.data||[]){const t=byId.get(String(detail.trip_id));if(t){t.phone=String(detail.driver_phone||'').replace(/\D+/g,'').slice(-10);t.plate=detail.vehicle_plate||'';}}
+  for(const detail of privateRes.data||[]){const t=byId.get(String(detail.trip_id));if(t){t.phone=String(detail.driver_phone||'').replace(/\D+/g,'').slice(-10);t.plate=detail.vehicle_plate||'';t.driverPhotoPath=detail.driver_photo_path||'';if(t.driverPhotoPath&&t.driverId!==user.id){const {data:signed,error:signedError}=await sb.storage.from('driver-documents').createSignedUrl(t.driverPhotoPath,3600);if(!signedError&&signed?.signedUrl)t.driverPhotoUrl=signed.signedUrl;}}}
   for(const seat of seatRes.data||[]){
     const t=byId.get(String(seat.trip_id));if(!t)continue;
     const labels=seatNames(t),label=labels[Number(seat.seat_number)-1];if(!label)continue;
