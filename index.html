@@ -1886,7 +1886,7 @@ function renderTrips(list = null, scrollToList = false) {
 function searchTrips() {
   const f = $('from').value, to = $('to').value, d = $('date').value, n = Number($('count').value);
   if (f === to) { toast('Выберите разные города'); return; }
-  const found = db.trips.filter(t => t.from === f && t.to === to && (!d || t.date === d) && available(t) >= n && t.status !== 'В пути' && t.status !== 'Завершён');
+  const found = db.trips.filter(t => t.from === f && t.to === to && (!d || t.date === d) && available(t) >= n && t.status !== 'В пути' && t.status !== 'Завершён' && t.status !== 'Отменён');
   renderTrips(found, true);
   toast(found.length ? `Найдено поездок: ${found.length}` : 'Подходящих поездок пока нет');
 }
@@ -2292,7 +2292,7 @@ function renderDriver() {
                   <b>Пассажир ${i + 1}</b>
                   <small>${esc(seat)}</small>
                   <small>Свободно</small>
-                  <button class="btn small" type="button" onclick="toggleDirectPassenger('${t.id}','${seat.replace(/'/g, "\\'")}')">Я нашёл клиента</button>
+                  <button class="btn small" type="button" ${t.remote ? "disabled" : ""} onclick="toggleDirectPassenger('${t.id}','${seat.replace(/'/g, "\\'")}')">Я нашёл клиента</button>
                 </div>`;
             }
             if (r.kind === 'direct') {
@@ -2302,7 +2302,7 @@ function renderDriver() {
                   <small>${esc(seat)}</small>
                   <small><b>Найден водителем</b></small>
                   <small>Отмечено: ${fmtDateTime(r.created)}</small>
-                  <button class="btn small danger" type="button" onclick="toggleDirectPassenger('${t.id}','${seat.replace(/'/g, "\\'")}')">Отменить клиента</button>
+                  <button class="btn small danger" type="button" ${t.remote ? "disabled" : ""} onclick="toggleDirectPassenger('${t.id}','${seat.replace(/'/g, "\\'")}')">Отменить клиента</button>
                 </div>`;
             }
             const b = (t.bookings || []).find(x => x.id === r.bookingId);
