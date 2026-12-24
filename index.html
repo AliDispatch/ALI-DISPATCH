@@ -2238,7 +2238,12 @@ function setDriverTripsTab(tab) {
 function toggleDirectPassenger(tripId, seat) {
   const t = db.trips.find(x => String(x.id) === String(tripId));
   if (!t) return;
-  if(t.remote){toast('Отметка прямого клиента для серверного рейса ещё не подключена.');return;}
+  if(t.remote){
+    const seatNumber=seatNames(t).indexOf(seat)+1,current=seatRecord(t,seat),mark=!(current&&current.kind==='direct');
+    const {error}=await window.aliSupabase.rpc('driver_mark_direct_seat',{p_trip_id:t.id,p_seat_number:seatNumber,p_mark:mark});
+    if(error){toast('Не удалось обновить место: '+error.message);return;}
+    await syncRemoteData();toast(mark?'Место закреплено за прямым клиентом. Комиссии ALI DISPATCH нет.':'Отметка снята, место снова свободно.');return;
+  }
   const rec = seatRecord(t, seat);
   if (rec && rec.kind === 'direct') {
     delete seatRecords(t)[seat];
@@ -2296,7 +2301,7 @@ function renderDriver() {
                   <b>Пассажир ${i + 1}</b>
                   <small>${esc(seat)}</small>
                   <small>Свободно</small>
-                  <button class="btn small" type="button" ${t.remote ? "disabled" : ""} onclick="toggleDirectPassenger('${t.id}','${seat.replace(/'/g, "\\'")}')">Я нашёл клиента</button>
+                  <button class="btn small" type="button" onclick="toggleDirectPassenger('${t.id}','${seat.replace(/'/g, "\\'")}')">Я нашёл клиента</button>
                 </div>`;
             }
             if (r.kind === 'direct') {
@@ -2306,7 +2311,7 @@ function renderDriver() {
                   <small>${esc(seat)}</small>
                   <small><b>Найден водителем</b></small>
                   <small>Отмечено: ${fmtDateTime(r.created)}</small>
-                  <button class="btn small danger" type="button" ${t.remote ? "disabled" : ""} onclick="toggleDirectPassenger('${t.id}','${seat.replace(/'/g, "\\'")}')">Отменить клиента</button>
+                  <button class="btn small danger" type="button" onclick="toggleDirectPassenger('${t.id}','${seat.replace(/'/g, "\\'")}')">Отменить клиента</button>
                 </div>`;
             }
             const b = (t.bookings || []).find(x => x.id === r.bookingId);
@@ -4247,7 +4252,7 @@ async function syncRemoteData(){
   for(const seat of seatRes.data||[]){
     const t=byId.get(String(seat.trip_id));if(!t)continue;
     const labels=seatNames(t),label=labels[Number(seat.seat_number)-1];if(!label)continue;
-    t.seatRecords[label]={kind:'online',status:seat.status==='paid'?'Оплачена':'Ожидает оплаты'};
+    t.seatRecords[label]={kind:seat.status==='direct'?'direct':'online',status:seat.status==='paid'?'Оплачена':seat.status==='direct'?'Найден водителем':'Ожидает оплаты'};
   }
   for(const row of bookingRes.data||[]){
     const t=byId.get(String(row.trip_id));if(!t)continue;
