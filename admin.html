@@ -127,6 +127,7 @@ async function init(){
    .on('postgres_changes',{event:'*',schema:'public',table:'driver_applications'},()=>loadApplications(true))
    .subscribe();
  }
+ if(!window.adminApplicationsRefreshTimer){window.adminApplicationsRefreshTimer=setInterval(()=>loadApplications(false),10000);}
 }
 
 async function loadDashboard(){
