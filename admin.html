@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <title>ALI DISPATCH · Админ-панель</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -108,6 +108,8 @@ let currentUser=null;
 let adminIncomeRows=[];
 let adminIncomePeriod='month';
 let adminTab='overview';
+let driverApplicationsSignature='';
+let driverApplicationsChannel=null;
 function msg(s){$('message').textContent=s}
 async function init(){
  const {data,error}=await sb.auth.getUser();
@@ -119,7 +121,12 @@ async function init(){
  $('walletTools').style.display='block';$('dashboardPanel').style.display='block';$('bookingsPanel').style.display='block';$('financePanel').style.display='block';$('auditPanel').style.display='block';
  msg('Доступ подтверждён. Админ-панель подключена к общей базе Supabase.');
  $('adminTabs').style.display='flex';
- await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications()]);
+ await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications(true)]);
+ if(!driverApplicationsChannel){
+  driverApplicationsChannel=sb.channel('admin-driver-applications-live')
+   .on('postgres_changes',{event:'*',schema:'public',table:'driver_applications'},()=>loadApplications(true))
+   .subscribe();
+ }
 }
 
 async function loadDashboard(){
@@ -155,7 +162,7 @@ async function loadAudit(){
  const rows=Array.isArray(data)?data:[];
  $('adminAudit').innerHTML=rows.length?rows.map(x=>'<div class="panel" style="margin:8px 0;padding:11px"><b>'+esc(x.action||'Действие')+'</b><div class="muted">'+esc(x.admin_id||'')+' → '+esc(x.target_user_id||'')+' · '+(x.created_at?new Date(x.created_at).toLocaleString('ru-RU'):'')+'</div><pre style="white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)">'+esc(JSON.stringify(x.details||{},null,2))+'</pre></div>').join(''):'<div class="muted">Записей пока нет.</div>';
 }
-async function reloadAll(){await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications()]);if(adminTab==='income')await loadIncomeAdmin();}
+async function reloadAll(){await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications(true)]);if(adminTab==='income')await loadIncomeAdmin();}
 function switchAdminTab(tab){
  adminTab=tab;
  $('incomePanel').style.display=tab==='income'?'block':'none';
@@ -198,12 +205,14 @@ function renderAdminIncome(){
 }
 let driverApplicationRows = [];
 const driverDocKinds = [['driverPhoto','Фото водителя'],['license','Водительские права'],['tech','Техпаспорт'],['carFront','Авто спереди'],['carBack','Авто сзади'],['carLeft','Авто слева'],['carRight','Авто справа']];
-async function loadApplications(){
- const pending=$('pendingApplications'),approved=$('approvedApplications'),rejected=$('rejectedApplications');
- pending.innerHTML=approved.innerHTML=rejected.innerHTML='<div class="muted">Загружаем водителей…</div>';
- const {data,error}=await sb.from('driver_applications').select('*').order('created_at',{ascending:false});
+async function loadApplications(force=false){
+ const pending=$('pendingApplications');
+ const {data,error}=await sb.from('driver_applications').select('*').order('updated_at',{ascending:false});
  if(error){pending.innerHTML='';msg('Ошибка чтения заявок: '+error.message);return}
- driverApplicationRows=data||[];
+ const rows=data||[],signature=JSON.stringify(rows.map(r=>({user_id:r.user_id,status:r.status,updated_at:r.updated_at,application:r.application})));
+ if(!force && signature===driverApplicationsSignature)return;
+ driverApplicationsSignature=signature;
+ driverApplicationRows=rows;
  $('count').textContent=driverApplicationRows.length+' всего';
  await renderDriverGroups();
 }
@@ -225,12 +234,23 @@ async function renderDriverGroups(){
   for(const row of filtered){
    const app=row.application||{},docs=app.documents||{},names=app.documentNames||{};
    const tiles=[];
+   const presentDocs=driverDocKinds.filter(([key])=>typeof docs[key]==='string'&&docs[key].trim());
+   const paths=presentDocs.map(([key])=>docs[key]);
+   const signedByPath=new Map();
+   if(paths.length){
+    const {data:signedRows,error:signedError}=await sb.storage.from('driver-documents').createSignedUrls(paths,3600);
+    if(!signedError){
+     for(const item of (signedRows||[]))if(item.path&&item.signedUrl)signedByPath.set(item.path,item.signedUrl);
+    }
+   }
    for(const [key,label] of driverDocKinds){
     if(!docs[key]){tiles.push('<div class="driver-doc"><div class="muted">Фото не приложено</div><b>'+esc(label)+'</b></div>');continue}
-    const {data:signed,error:signedError}=await sb.storage.from('driver-documents').createSignedUrl(docs[key],3600);
-    if(!signedError&&signed?.signedUrl){
-     const url=esc(signed.signedUrl);
-     tiles.push('<div class="driver-doc" onclick="openDriverPhoto(\''+url+'\')"><img loading="lazy" src="'+url+'" alt="'+esc(label)+'" onerror="this.style.display=\'none\';this.nextElementSibling.textContent=\'Не удалось загрузить изображение\'"><b>'+esc(label)+'</b><small>'+esc(names[key]||'Фото')+'</small></div>');
+    let signedUrl=signedByPath.get(docs[key])||'';
+    let signedError=null;
+    if(!signedUrl){const result=await sb.storage.from('driver-documents').createSignedUrl(docs[key],3600);signedUrl=result.data?.signedUrl||'';signedError=result.error;}
+    if(signedUrl){
+     const url=esc(signedUrl);
+     tiles.push('<a class="driver-doc" href="'+url+'" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="'+url+'" alt="'+esc(label)+'" referrerpolicy="no-referrer" onerror="this.style.display=\\'none\\';this.nextElementSibling.textContent=\\'Ошибка загрузки снимка — откройте оригинал\\'"><b>'+esc(label)+'</b><small>'+esc(names[key]||'Фото')+'</small></a>');
     }else{
      tiles.push('<div class="driver-doc"><div class="muted">Не удалось получить фото</div><b>'+esc(label)+'</b><small>'+esc(signedError?.message||'Ошибка доступа')+'</small></div>');
     }
