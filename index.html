@@ -4104,7 +4104,7 @@ async function sendChatMessage(){
 function renderChatBadge(){const p=getActivePhone10();let n=0;db.chats.forEach(c=>c.messages.forEach(m=>{if(m.to===p&&!m.read){const f=findBooking(c.bookingId);if(f&&chatIsActive(f.t,f.b))n++;}}));const el=$('chatBadge');if(el){el.textContent=n>99?'99+':String(n);el.classList.toggle('hidden',!n);}}
 function openReview(id){const f=findBooking(id);if(!f||f.t.status!=='Завершён'||f.b.status!=='Оплачена'||normalizePhone(f.b.phone)!==getActivePhone10()){toast('Оценка доступна пассажиру после завершения оплаченной поездки');return;}if(db.reviews.some(r=>r.bookingId===id)){toast('Вы уже оставили отзыв');return;}activeReviewBookingId=id;$('reviewTripInfo').textContent=`${f.t.from} → ${f.t.to} · водитель ${f.t.driver} · ${dateFmt(f.t.date)}`;$('reviewScore').value='5';$('reviewText').value='';$('reviewModal').classList.remove('hidden');}
 function closeReview(){$('reviewModal').classList.add('hidden');activeReviewBookingId=null;}
-function submitTripReview(){const id=activeReviewBookingId;const f=findBooking(id);if(!f||f.t.status!=='Завершён'||normalizePhone(f.b.phone)!==getActivePhone10())return; if(db.reviews.some(r=>r.bookingId===id)){toast('Отзыв уже существует');closeReview();return;}const score=Math.max(1,Math.min(5,Number($('reviewScore').value)||5));db.reviews.push({id:'REV-'+Math.random().toString(36).slice(2,8),bookingId:id,tripId:f.t.id,driverPhone:normalizePhone(f.t.phone),passengerPhone:getActivePhone10(),score,text:$('reviewText').value.trim().slice(0,500),created:new Date().toISOString(),visible:true});audit('review_created',id);save();closeReview();toast('Спасибо! Отзыв сохранён.');renderMyTickets();}
+async function submitTripReview(){const id=activeReviewBookingId;const f=findBooking(id);if(!f||f.t.status!=='Завершён'||normalizePhone(f.b.phone)!==getActivePhone10())return;if(db.reviews.some(r=>r.bookingId===id)){toast('Отзыв уже существует');closeReview();return;}const score=Math.max(1,Math.min(5,Number($('reviewScore').value)||5)),comment=$('reviewText').value.trim().slice(0,500);if(f.t.remote){const {error}=await window.aliSupabase.rpc('submit_driver_review',{p_booking_id:id,p_rating:score,p_comment:comment});if(error){toast('Не удалось отправить отзыв: '+error.message);return;}closeReview();await syncRemoteData();toast('Отзыв сохранён в общей базе. Спасибо!');return;}db.reviews.push({id:'REV-'+Math.random().toString(36).slice(2,8),bookingId:id,tripId:f.t.id,driverPhone:normalizePhone(f.t.phone),passengerPhone:getActivePhone10(),score,text:comment,created:new Date().toISOString(),visible:true});audit('review_created',id);save();closeReview();toast('Спасибо! Отзыв сохранён.');renderMyTickets();}
 function getDriverRating(phone){const a=db.reviews.filter(r=>r.driverPhone===normalizePhone(phone)&&r.visible!==false);return a.length?{avg:a.reduce((s,r)=>s+r.score,0)/a.length,count:a.length}:{avg:0,count:0};}
 // Wallet invariants for the local demo: no negative balances and every operation is recorded.
 const _walletAddV10=addWalletOp;
@@ -4194,7 +4194,7 @@ async function syncRemoteData(){
   if(authError||!authData?.user)return false;
   const user=authData.user, phone=String(user.phone||'').replace(/\D+/g,'').slice(-10);
   window.aliCurrentUserId=user.id;
-  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes,notificationsRes,chatsRes,applicationRes]=await Promise.all([
+  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes,notificationsRes,chatsRes,applicationRes,reviewsRes]=await Promise.all([
     sb.from('trip_public_feed').select('*').order('departure_at',{ascending:true}),
     sb.from('trip_seat_occupancy').select('trip_id,seat_number,status'),
     sb.rpc('get_my_bookings_for_sync'),
@@ -4203,13 +4203,15 @@ async function syncRemoteData(){
     sb.rpc('get_my_trip_private_details'),
     sb.rpc('get_my_notifications',{p_limit:80}),
     sb.rpc('get_my_booking_chats'),
-    sb.from('driver_applications').select('application,status,updated_at').eq('user_id',user.id).maybeSingle()
+    sb.from('driver_applications').select('application,status,updated_at').eq('user_id',user.id).maybeSingle(),
+    sb.rpc('get_my_reviews')
   ]);
   for(const r of [feedRes,seatRes,bookingRes,walletRes,ledgerRes])if(r.error)throw r.error;
   if(privateRes.error)throw privateRes.error;
   if(notificationsRes.error)throw notificationsRes.error;
   if(chatsRes.error)throw chatsRes.error;
   if(applicationRes.error)throw applicationRes.error;
+  if(reviewsRes.error)throw reviewsRes.error;
 
   if(applicationRes.data?.application){
     const a=applicationRes.data.application;
@@ -4269,6 +4271,13 @@ async function syncRemoteData(){
       kind:x.operation_type==='booking'?'Оплата брони':x.operation_type==='refund'?'Возврат':'Операция по счёту',
       note:x.comment||'',balanceAfter:null,created:x.created_at}));
   }
+  const localReviews=(db.reviews||[]).filter(r=>!r.remote);
+  const remoteReviews=(reviewsRes.data||[]).map(r=>({
+    id:r.id,bookingId:r.booking_id,tripId:r.trip_id,driverId:r.driver_id,
+    score:Number(r.rating),text:r.comment||'',created:r.created_at,visible:true,
+    passengerPhone:phone,remote:true
+  }));
+  db.reviews=[...remoteReviews,...localReviews];
   const localNotifications=(db.notifications||[]).filter(n=>!n.remote);
   const remoteNotifications=(notificationsRes.data||[]).map(n=>({
     id:n.id,type:n.notification_type||'info',title:n.title,body:n.body,
