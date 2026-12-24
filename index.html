@@ -1488,17 +1488,8 @@ function openAdminModal() {
 }
 function closeAdminModal() { $('adminModal').classList.add('hidden'); }
 function submitAdminPin() {
-  const pin = $('adminPinInput').value.trim();
-  if (pin === ADMIN_PIN) {
-    adminUnlocked = true;
-    closeAdminModal();
-    switchTab('admin');
-    toast('Доступ в админ-панель открыт');
-  } else {
-    toast('Неверный код администратора');
-    flashEl($('adminPinInput'));
-    $('adminPinInput').select();
-  }
+  closeAdminModal();
+  location.href = './admin.html';
 }
 function adminLogout() {
   adminUnlocked = false;
@@ -1571,7 +1562,7 @@ function canDriverCreateTrip() {
   return !!(v && !v.blocked && v.status === 'Одобрено' && v.canCreateTrip !== false);
 }
 
-function submitVerification() {
+async function submitVerification() {
   const prof = getActiveProfile();
   const name = $('vName').value.trim() || $('dname').value.trim() || (prof && prof.name) || '';
   const phone = $('vPhone').value.trim() || $('dphone').value.trim() || (prof && prof.phone) || '';
@@ -1579,79 +1570,79 @@ function submitVerification() {
   const plate = $('vPlate').value.trim() || $('plate').value.trim();
   const licenseNum = $('vLicense').value.trim();
   const techNum = $('vTech').value.trim();
+  if (!name || !isValidPhone10(phone)) { toast('Укажите имя и номер телефона'); return; }
+  if (!car || !isValidPlate(plate)) { toast('Укажите марку/цвет авто и госномер'); return; }
+  if (!isValidDocNumber(licenseNum) || !isValidDocNumber(techNum)) { toast('Укажите номер прав и техпаспорта'); return; }
 
-  if (!name || !isValidPhone10(phone)) {
-    toast('Укажите имя и номер телефона');
-    return;
-  }
-  if (!car || !isValidPlate(plate)) {
-    toast('Укажите марку/цвет авто и госномер');
-    return;
-  }
-  if (!isValidDocNumber(licenseNum) || !isValidDocNumber(techNum)) {
-    toast('Укажите номер прав и техпаспорта');
-    return;
-  }
-
-  const existingIdx = db.verifications.findIndex(v => String(v.phone || '').replace(/\D+/g, '').slice(-10) === phone);
-  const prev = existingIdx >= 0 ? db.verifications[existingIdx] : null;
-
-  const driverPhoto = verifUploads.driverPhoto || (prev && prev.driverPhoto) || '';
-  const licensePhoto = verifUploads.license || (prev && prev.licensePhoto) || '';
-  const techPhoto = verifUploads.tech || (prev && prev.techPhoto) || '';
-  const carFront = verifUploads.carFront || (prev && prev.carFront) || '';
-  const carBack = verifUploads.carBack || (prev && prev.carBack) || '';
-  const carLeft = verifUploads.carLeft || (prev && prev.carLeft) || '';
-  const carRight = verifUploads.carRight || (prev && prev.carRight) || '';
-
-  if (!licensePhoto || !techPhoto) {
-    toast('Загрузите фото водительских прав и техпаспорта');
-    return;
-  }
-  if (!carFront || !carBack || !carLeft || !carRight) {
-    toast('Загрузите фото автомобиля с 4 сторон');
-    return;
-  }
-
-  const item = {
-    id: prev ? prev.id : ('VER-' + Math.random().toString(36).slice(2, 7).toUpperCase()),
-    name,
-    phone,
-    car,
-    plate,
-    licenseNum,
-    techNum,
-    driverPhoto,
-    licensePhoto,
-    licenseName: verifUploads.licenseName || (prev && prev.licenseName) || 'Права.jpg',
-    techPhoto,
-    techName: verifUploads.techName || (prev && prev.techName) || 'Техпаспорт.jpg',
-    carFront,
-    carFrontName: verifUploads.carFrontName || (prev && prev.carFrontName) || 'Спереди.jpg',
-    carBack,
-    carBackName: verifUploads.carBackName || (prev && prev.carBackName) || 'Сзади.jpg',
-    carLeft,
-    carLeftName: verifUploads.carLeftName || (prev && prev.carLeftName) || 'Слева.jpg',
-    carRight,
-    carRightName: verifUploads.carRightName || (prev && prev.carRightName) || 'Справа.jpg',
-    status: 'На модерации',
-    canCreateTrip: false,
-    blocked: false,
-    updatedAt: new Date().toISOString()
+  const kinds = ['license','tech','carFront','carBack','carLeft','carRight'];
+  const prevIdx = db.verifications.findIndex(v => String(v.phone || '').replace(/\\D+/g, '').slice(-10) === phone);
+  const prev = prevIdx >= 0 ? db.verifications[prevIdx] : null;
+  const uploads = {
+    license: verifUploads.license || (prev && prev.licensePhoto) || '',
+    tech: verifUploads.tech || (prev && prev.techPhoto) || '',
+    carFront: verifUploads.carFront || (prev && prev.carFront) || '',
+    carBack: verifUploads.carBack || (prev && prev.carBack) || '',
+    carLeft: verifUploads.carLeft || (prev && prev.carLeft) || '',
+    carRight: verifUploads.carRight || (prev && prev.carRight) || ''
   };
+  if (kinds.some(k => !uploads[k])) { toast('Загрузите права, техпаспорт и 4 фото автомобиля'); return; }
 
-  if (existingIdx >= 0) db.verifications[existingIdx] = item;
-  else db.verifications.unshift(item);
+  const client = window.aliSupabase;
+  if (!client) { toast('Нет соединения с сервером. Обновите страницу.'); return; }
+  const { data: authData, error: authError } = await client.auth.getUser();
+  if (authError || !authData?.user) { toast('Сначала войдите по SMS'); return; }
+  const user = authData.user;
+  const authPhone = String(user.phone || '').replace(/\\D+/g, '').slice(-10);
+  if (authPhone !== String(phone).replace(/\\D+/g, '').slice(-10)) {
+    toast('Телефон заявки должен совпадать с подтверждённым номером аккаунта'); return;
+  }
 
-  forceShowVerifForm = false;
-  $('dname').value = name;
-  $('dphone').value = phone;
-  $('car').value = car;
-  $('plate').value = plate;
+  const documentPaths = {};
+  try {
+    for (const kind of kinds) {
+      const dataUrl = uploads[kind];
+      const blob = await (await fetch(dataUrl)).blob();
+      const path = user.id + '/' + Date.now() + '-' + kind + '.jpg';
+      const { error } = await client.storage.from('driver-documents').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+      if (error) throw error;
+      documentPaths[kind] = path;
+    }
+    const application = {
+      name, phone, car, plate, licenseNum, techNum,
+      documents: documentPaths,
+      documentNames: {
+        license: verifUploads.licenseName || 'Права.jpg',
+        tech: verifUploads.techName || 'Техпаспорт.jpg',
+        carFront: verifUploads.carFrontName || 'Спереди.jpg',
+        carBack: verifUploads.carBackName || 'Сзади.jpg',
+        carLeft: verifUploads.carLeftName || 'Слева.jpg',
+        carRight: verifUploads.carRightName || 'Справа.jpg'
+      }
+    };
+    const { error: saveError } = await client.from('driver_applications').upsert({
+      user_id: user.id, application, status: 'pending', updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+    if (saveError) throw saveError;
 
-  refreshAllViews($('driverTrips'));
-  flashEl($('driverVerifPanel'));
-  toast('Заявка подана · Статус и рейсы обновлены сразу');
+    const item = {
+      id: prev ? prev.id : ('VER-' + Math.random().toString(36).slice(2, 7).toUpperCase()),
+      ...application,
+      driverPhoto: verifUploads.driverPhoto || (prev && prev.driverPhoto) || '',
+      licensePhoto: uploads.license, techPhoto: uploads.tech,
+      carFront: uploads.carFront, carBack: uploads.carBack, carLeft: uploads.carLeft, carRight: uploads.carRight,
+      status: 'На модерации', canCreateTrip: false, blocked: false, updatedAt: new Date().toISOString()
+    };
+    if (prevIdx >= 0) db.verifications[prevIdx] = item; else db.verifications.unshift(item);
+    save();
+    forceShowVerifForm = false;
+    $('dname').value = name; $('dphone').value = phone; $('car').value = car; $('plate').value = plate;
+    refreshAllViews($('driverTrips'));
+    flashEl($('driverVerifPanel'));
+    toast('Заявка отправлена на сервер. Она появится в админке с любого устройства.');
+  } catch (error) {
+    console.error('Driver application upload failed:', error);
+    toast('Не удалось отправить заявку на сервер: ' + (error.message || 'ошибка загрузки'));
+  }
 }
 
 function openReverifyCarForm() {
