@@ -4158,18 +4158,17 @@ async function syncRemoteData(){
   if(authError||!authData?.user)return false;
   const user=authData.user, phone=String(user.phone||'').replace(/\D+/g,'').slice(-10);
   window.aliCurrentUserId=user.id;
-  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes,contactsRes]=await Promise.all([
+  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes]=await Promise.all([
     sb.from('trip_public_feed').select('*').order('departure_at',{ascending:true}),
     sb.from('trip_seat_occupancy').select('trip_id,seat_number,status'),
-    sb.from('bookings').select('*').order('created_at',{ascending:false}),
+    sb.rpc('get_my_bookings_for_sync'),
     sb.rpc('ensure_wallet'),
     sb.from('wallet_transactions').select('amount,operation_type,comment,created_at').order('created_at',{ascending:false}).limit(100),
-    sb.rpc('get_my_trip_private_details'),
-    sb.rpc('get_my_booking_contacts')
+    sb.rpc('get_my_trip_private_details')
   ]);
   for(const r of [feedRes,seatRes,bookingRes,walletRes,ledgerRes])if(r.error)throw r.error;
   if(privateRes.error)throw privateRes.error;
-  if(contactsRes.error)throw contactsRes.error;
+
   const remoteTrips=(feedRes.data||[]).map(row=>{
     const dt=aliDateTimeParts(row.departure_at);
     const t={id:row.id,remote:true,driverId:row.driver_id,driver:row.driver_name||'Водитель',
@@ -4188,13 +4187,12 @@ async function syncRemoteData(){
     const labels=seatNames(t),label=labels[Number(seat.seat_number)-1];if(!label)continue;
     t.seatRecords[label]={kind:'online',status:seat.status==='paid'?'Оплачена':'Ожидает оплаты'};
   }
-  const passengerContacts=new Map((contactsRes.data||[]).map(x=>[String(x.booking_id),String(x.passenger_phone||'').replace(/\D+/g,'').slice(-10)]));
   for(const row of bookingRes.data||[]){
     const t=byId.get(String(row.trip_id));if(!t)continue;
     const labels=seatNames(t),seat=labels[Number(row.seat_number)-1];if(!seat)continue;
     const mine=row.passenger_id===user.id;
-    const b={id:row.id,groupId:row.id,name:row.passenger_name||(mine?(getActiveProfile()?.name||'Пассажир'):'Пассажир'),
-      phone:mine?phone:(passengerContacts.get(String(row.id))||''),pickup:row.pickup_address||'',luggage:row.luggage||'',
+    const b={id:row.booking_id,groupId:row.booking_id,name:row.passenger_name||(mine?(getActiveProfile()?.name||'Пассажир'):'Пассажир'),
+      phone:mine?phone:String(row.passenger_phone||'').replace(/\D+/g,'').slice(-10),pickup:row.pickup_address||'',luggage:row.luggage||'',
       pickupTime:row.pickup_time||t.time,seat,
       status:row.status==='paid'?'Оплачена':row.status==='cancelled'?'Отменена':'Ожидает оплаты',
       amount:Number(row.amount_kzt),tripPrice:Number(t.fare)+SERVICE_MARKUP,fee:Number(row.amount_kzt),created:row.created_at};
