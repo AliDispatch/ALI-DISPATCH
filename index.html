@@ -2229,6 +2229,7 @@ function showTicket(t, b) {
       <div class="row"><b>Статус</b><span class="pill ${isPaid ? 'green' : 'red'}" style="flex:0 0 auto">${esc(b.status)}</span></div>
       <div class="row" style="margin-top:8px"><b>Цена поездки (+200 ₸)</b><b>${money(b.tripPrice || passengerPrice(t))}</b></div>
       <div class="row" style="margin-top:8px"><b>Оплачена бронь</b><strong class="price">${money(b.amount)}</strong></div>
+      <div class="notice" style="margin-top:10px">Комиссия за бронирование: 500 Ali Coin за место. При добровольной отмене не позднее чем за 4 часа до отправления комиссия возвращается на Ali Coin. При отмене менее чем за 4 часа обычный возврат не предусмотрен. Обязательные права потребителя по закону сохраняются. Стоимость поездки оплачивается водителю напрямую.</div>
       ${isPaid ? `<div class="notice">${t.driverPhotoUrl ? `<img src="${esc(t.driverPhotoUrl)}" alt="Фото водителя" style="width:76px;height:76px;object-fit:cover;border-radius:50%;display:block;margin-bottom:8px">` : ''}Контакт водителя: <b>${esc(formatPhone10(t.phone))}</b><br>Госномер: <b>${esc(t.plate)}</b></div>` : ''}
       <p class="tiny">Код билета предъявите водителю при посадке.</p>
       <div class="actions" style="margin-top:12px">
