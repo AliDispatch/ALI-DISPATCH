@@ -1481,10 +1481,7 @@ document.querySelectorAll('.navbtn[data-tab]').forEach(b => b.addEventListener('
 
 // Модалка входа администратора
 function openAdminModal() {
-  if (adminUnlocked) { switchTab('admin'); return; }
-  $('adminPinInput').value = '';
-  $('adminModal').classList.remove('hidden');
-  setTimeout(() => $('adminPinInput').focus(), 40);
+  location.href = './admin.html';
 }
 function closeAdminModal() { $('adminModal').classList.add('hidden'); }
 function submitAdminPin() {
