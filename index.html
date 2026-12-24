@@ -4055,13 +4055,48 @@ function normalizePhone(p){return String(p||'').replace(/\D+/g,'').slice(-10)}
 function getBookingChat(t,b){let c=db.chats.find(x=>x.bookingId===b.id);if(!c){c={id:'CHAT-'+b.id,bookingId:b.id,tripId:t.id,messages:[],created:new Date().toISOString()};db.chats.push(c);}return c;}
 function canAccessBooking(t,b){const p=getActivePhone10();return !!p&&(p===normalizePhone(b.phone)||p===normalizePhone(t.phone));}
 function chatIsActive(t,b){return b.status==='Оплачена'&&t.status!=='Завершён'&&!String(b.status).startsWith('Отменена');}
-function openChats(){const p=getActivePhone10();if(!p){toast('Сначала войдите в профиль');return;}const list=[];db.trips.forEach(t=>(t.bookings||[]).forEach(b=>{if(canAccessBooking(t,b)&&chatIsActive(t,b))list.push({t,b});}));list.sort((a,b)=>(b.b.created||'').localeCompare(a.b.created||''));
- $('chatThreads').innerHTML=list.length?list.map(({t,b})=>{const c=getBookingChat(t,b),unread=c.messages.filter(m=>m.to===p&&!m.read).length;return `<div class="chat-thread ${activeChatBookingId===b.id?'active':''}" onclick="openChatFor('${esc(b.id)}')"><b>${esc(t.from)} → ${esc(t.to)}</b><div class="tiny">${esc(b.name)} · место ${esc(b.seat)} · ${dateFmt(t.date)} ${esc(t.time)}</div><div class="tiny">${c.messages.length?esc(c.messages[c.messages.length-1].text.slice(0,70)):'Начните диалог'} ${unread?`· <b style="color:var(--accent)">${unread} новых</b>`:''}</div></div>`}).join(''):'<div class="empty">Активных чатов нет. Чат доступен после оплаты и до завершения поездки.</div>';
- $('chatModal').classList.remove('hidden');renderChatBadge();if(list.length&&(!activeChatBookingId||!list.some(x=>x.b.id===activeChatBookingId)))openChatFor(list[0].b.id);if(!list.length){activeChatBookingId=null;$('chatConversation').innerHTML='<div class="empty">Нет активной поездки для переписки.</div>';}}
+async function openChats(){
+  const p=getActivePhone10();if(!p){toast('Сначала войдите в профиль');return;}
+  try{await syncRemoteData();}catch(e){console.warn('Chat sync:',e.message);}
+  const list=[];db.trips.forEach(t=>(t.bookings||[]).forEach(b=>{if(canAccessBooking(t,b)&&chatIsActive(t,b))list.push({t,b});}));
+  list.sort((a,b)=>(b.b.created||'').localeCompare(a.b.created||''));
+  $('chatThreads').innerHTML=list.length?list.map(({t,b})=>{const chat=getBookingChat(t,b),unread=chat.messages.filter(m=>m.to===p&&!m.read).length;return `<div class="chat-thread ${activeChatBookingId===b.id?'active':''}" onclick="openChatFor('${esc(b.id)}')"><b>${esc(t.from)} → ${esc(t.to)}</b><div class="tiny">${esc(b.name)} · место ${esc(b.seat)} · ${dateFmt(t.date)} ${esc(t.time)}</div><div class="tiny">${chat.messages.length?esc(chat.messages[chat.messages.length-1].text.slice(0,70)):'Начните диалог'} ${unread?`· <b style="color:var(--accent)">${unread} новых</b>`:''}</div></div>`}).join(''):'<div class="empty">Активных чатов нет. Чат доступен после оплаты и до завершения поездки.</div>';
+  $('chatModal').classList.remove('hidden');renderChatBadge();
+  if(list.length&&(!activeChatBookingId||!list.some(x=>x.b.id===activeChatBookingId)))await openChatFor(list[0].b.id);
+  if(!list.length){activeChatBookingId=null;$('chatConversation').innerHTML='<div class="empty">Нет активной поездки для переписки.</div>';}
+}
 function closeChats(){$('chatModal').classList.add('hidden');}
-function openChatFor(id){const f=findBooking(id);if(!f||!chatIsActive(f.t,f.b)||!canAccessBooking(f.t,f.b)){toast('Чат доступен только участникам активной оплаченной поездки');return;}activeChatBookingId=id;const c=getBookingChat(f.t,f.b),me=getActivePhone10();c.messages.forEach(m=>{if(m.to===me)m.read=true;});const prof=getActiveProfile(),isDriver=me===normalizePhone(f.t.phone);const peerName=isDriver?f.b.name:f.t.driver;
- $('chatConversation').innerHTML=`<div class="chat-dialog-head"><b>${esc(peerName||'Участник поездки')}</b><span class="tiny">${esc(f.t.from)} → ${esc(f.t.to)} · ${esc(f.b.id)}</span></div>`+(c.messages.length?c.messages.map(m=>`<div class="chat-message ${m.from===me?'mine':''}">${esc(m.text)}<div class="chat-meta">${m.from===me?'Вы':esc(m.senderName||'Участник')} · ${fmtDateTime(m.at)} ${m.from===me?(m.read?'· Прочитано':'· Отправлено'):''}</div></div>`).join(''):'<div class="empty">Сообщений пока нет. Напишите собеседнику.</div>');$('chatThreads').querySelectorAll('.chat-thread').forEach(x=>x.classList.remove('active'));renderChatBadge();save();}
-function sendChatMessage(){const msg=$('chatInput').value.trim();if(!msg||!activeChatBookingId)return;const f=findBooking(activeChatBookingId);if(!f||!chatIsActive(f.t,f.b)||!canAccessBooking(f.t,f.b)){toast('Переписка закрыта');return;}const me=getActivePhone10(),peer=me===normalizePhone(f.b.phone)?normalizePhone(f.t.phone):normalizePhone(f.b.phone),prof=getActiveProfile(),c=getBookingChat(f.t,f.b);c.messages.push({id:'MSG-'+Math.random().toString(36).slice(2,9),from:me,to:peer,text:msg.slice(0,1000),senderName:prof?.name||'Участник',at:new Date().toISOString(),read:false});$('chatInput').value='';pushNotification({type:'info',title:'Новое сообщение в ALI DISPATCH',body:`${prof?.name||'Участник поездки'}: ${msg.slice(0,100)}`,targetPhone:peer,targetRole:(prof?.role==='driver'?'passenger':'driver'),tripId:f.t.id,uniqueKey:''});audit('chat_message',f.b.id);openChats();openChatFor(activeChatBookingId);}
+async function openChatFor(id){
+  let found=findBooking(id);if(!found||!chatIsActive(found.t,found.b)||!canAccessBooking(found.t,found.b)){toast('Чат доступен только участникам активной оплаченной поездки');return;}
+  if(found.t.remote){
+    const {data,error}=await window.aliSupabase.rpc('get_or_create_booking_chat',{p_booking_id:id});
+    if(error){toast('Не удалось открыть чат: '+error.message);return;}
+    await syncRemoteData();
+    const {error:readError}=await window.aliSupabase.rpc('mark_booking_chat_read',{p_conversation_id:data.conversation_id});
+    if(readError)console.warn('Mark chat read:',readError.message);
+    await syncRemoteData();found=findBooking(id);if(!found)return;
+  }
+  activeChatBookingId=id;const chat=getBookingChat(found.t,found.b),me=getActivePhone10();
+  chat.messages.forEach(m=>{if(m.to===me)m.read=true;});
+  const isDriver=me===normalizePhone(found.t.phone),peerName=isDriver?found.b.name:found.t.driver;
+  $('chatConversation').innerHTML=`<div class="chat-dialog-head"><b>${esc(peerName||'Участник поездки')}</b><span class="tiny">${esc(found.t.from)} → ${esc(found.t.to)} · ${esc(found.b.id)}</span></div>`+(chat.messages.length?chat.messages.map(m=>`<div class="chat-message ${m.from===me?'mine':''}">${esc(m.text)}<div class="chat-meta">${m.from===me?'Вы':esc(m.senderName||'Участник')} · ${fmtDateTime(m.at)} ${m.from===me?(m.read?'· Прочитано':'· Отправлено'):''}</div></div>`).join(''):'<div class="empty">Сообщений пока нет. Напишите собеседнику.</div>');
+  $('chatThreads').querySelectorAll('.chat-thread').forEach(x=>x.classList.remove('active'));renderChatBadge();save();
+}
+async function sendChatMessage(){
+  const msg=$('chatInput').value.trim();if(!msg||!activeChatBookingId)return;
+  const found=findBooking(activeChatBookingId);if(!found||!chatIsActive(found.t,found.b)||!canAccessBooking(found.t,found.b)){toast('Переписка закрыта');return;}
+  if(found.t.remote){
+    let chat=getBookingChat(found.t,found.b);
+    if(!chat.conversationId){const {data,error}=await window.aliSupabase.rpc('get_or_create_booking_chat',{p_booking_id:found.b.id});if(error){toast('Не удалось открыть чат: '+error.message);return;}await syncRemoteData();chat=getBookingChat(found.t,found.b);}
+    const {error}=await window.aliSupabase.rpc('send_booking_message',{p_conversation_id:chat.conversationId,p_message:msg.slice(0,1000)});
+    if(error){toast('Сообщение не отправлено: '+error.message);return;}
+    $('chatInput').value='';await syncRemoteData();await openChatFor(activeChatBookingId);return;
+  }
+  const me=getActivePhone10(),peer=me===normalizePhone(found.b.phone)?normalizePhone(found.t.phone):normalizePhone(found.b.phone),prof=getActiveProfile(),chat=getBookingChat(found.t,found.b);
+  chat.messages.push({id:'MSG-'+Math.random().toString(36).slice(2,9),from:me,to:peer,text:msg.slice(0,1000),senderName:prof?.name||'Участник',at:new Date().toISOString(),read:false});
+  $('chatInput').value='';pushNotification({type:'info',title:'Новое сообщение в ALI DISPATCH',body:(prof?.name||'Участник поездки')+': '+msg.slice(0,100),targetPhone:peer,targetRole:(prof?.role==='driver'?'passenger':'driver'),tripId:found.t.id});
+  audit('chat_message',found.b.id);openChats();
+}
 function renderChatBadge(){const p=getActivePhone10();let n=0;db.chats.forEach(c=>c.messages.forEach(m=>{if(m.to===p&&!m.read){const f=findBooking(c.bookingId);if(f&&chatIsActive(f.t,f.b))n++;}}));const el=$('chatBadge');if(el){el.textContent=n>99?'99+':String(n);el.classList.toggle('hidden',!n);}}
 function openReview(id){const f=findBooking(id);if(!f||f.t.status!=='Завершён'||f.b.status!=='Оплачена'||normalizePhone(f.b.phone)!==getActivePhone10()){toast('Оценка доступна пассажиру после завершения оплаченной поездки');return;}if(db.reviews.some(r=>r.bookingId===id)){toast('Вы уже оставили отзыв');return;}activeReviewBookingId=id;$('reviewTripInfo').textContent=`${f.t.from} → ${f.t.to} · водитель ${f.t.driver} · ${dateFmt(f.t.date)}`;$('reviewScore').value='5';$('reviewText').value='';$('reviewModal').classList.remove('hidden');}
 function closeReview(){$('reviewModal').classList.add('hidden');activeReviewBookingId=null;}
@@ -4217,8 +4252,19 @@ async function syncRemoteData(){
     tripId:n.trip_id,uniqueKey:'',read:!!n.is_read,created:n.created_at,remote:true
   }));
   db.notifications=[...remoteNotifications,...localNotifications].slice(0,120);
+  const localChats=(db.chats||[]).filter(x=>!x.remote);
+  const remoteChats=(chatsRes.data||[]).map(chat=>({
+    id:chat.conversation_id,conversationId:chat.conversation_id,bookingId:chat.booking?.id,
+    tripId:chat.trip?.id,remote:true,
+    messages:(chat.messages||[]).map(m=>({
+      id:m.id,from:m.sender_id===user.id?phone:'PEER',to:m.sender_id===user.id?'PEER':phone,
+      text:m.message,senderName:m.sender_name||'Участник',at:m.created_at,read:!!m.read_at
+    }))
+  }));
+  const remoteBookingIds=new Set(remoteChats.map(x=>String(x.bookingId)));
+  db.chats=[...remoteChats,...localChats.filter(x=>!remoteBookingIds.has(String(x.bookingId)))];
   save();
-  renderTrips();renderDriver();renderMyTickets();updateNavWalletBalance();renderNotifBadge();if($('notifModal')&&!$('notifModal').classList.contains('hidden'))renderNotifList();
+  renderTrips();renderDriver();renderMyTickets();updateNavWalletBalance();renderNotifBadge();renderChatBadge();if($('notifModal')&&!$('notifModal').classList.contains('hidden'))renderNotifList();
   if($('walletModal')&&!$('walletModal').classList.contains('hidden'))renderWalletModal();
   return true;
 }
