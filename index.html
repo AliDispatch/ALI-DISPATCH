@@ -2817,20 +2817,17 @@ function renderNotifList() {
   `).join('');
 }
 
-function markNotifRead(id) {
-  const n = db.notifications.find(x => x.id === id);
-  if (!n || n.read) return;
-  n.read = true;
-  save();
-  renderNotifBadge();
-  renderNotifList();
+async function markNotifRead(id) {
+  const n=db.notifications.find(x=>String(x.id)===String(id));if(!n||n.read)return;
+  if(n.remote){const {error}=await window.aliSupabase.rpc('mark_notification_read',{p_notification_id:id});if(error){toast('Не удалось отметить уведомление: '+error.message);return;}await syncRemoteData();return;}
+  n.read=true;save();renderNotifBadge();renderNotifList();
 }
 
-function markAllNotifsRead() {
-  getVisibleNotifications().forEach(n => { n.read = true; });
-  save();
-  renderNotifBadge();
-  renderNotifList();
+async function markAllNotifsRead() {
+  const items=getVisibleNotifications();
+  const remote=items.filter(n=>n.remote&&!n.read),local=items.filter(n=>!n.remote&&!n.read);
+  for(const n of remote){const {error}=await window.aliSupabase.rpc('mark_notification_read',{p_notification_id:n.id});if(error)console.warn('Notification read:',error.message);}
+  local.forEach(n=>n.read=true);save();await syncRemoteData();
   toast('Все уведомления отмечены прочитанными');
 }
 
@@ -4158,16 +4155,20 @@ async function syncRemoteData(){
   if(authError||!authData?.user)return false;
   const user=authData.user, phone=String(user.phone||'').replace(/\D+/g,'').slice(-10);
   window.aliCurrentUserId=user.id;
-  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes]=await Promise.all([
+  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes,notificationsRes,chatsRes]=await Promise.all([
     sb.from('trip_public_feed').select('*').order('departure_at',{ascending:true}),
     sb.from('trip_seat_occupancy').select('trip_id,seat_number,status'),
     sb.rpc('get_my_bookings_for_sync'),
     sb.rpc('ensure_wallet'),
     sb.from('wallet_transactions').select('amount,operation_type,comment,created_at').order('created_at',{ascending:false}).limit(100),
-    sb.rpc('get_my_trip_private_details')
+    sb.rpc('get_my_trip_private_details'),
+    sb.rpc('get_my_notifications',{p_limit:80}),
+    sb.rpc('get_my_booking_chats')
   ]);
   for(const r of [feedRes,seatRes,bookingRes,walletRes,ledgerRes])if(r.error)throw r.error;
   if(privateRes.error)throw privateRes.error;
+  if(notificationsRes.error)throw notificationsRes.error;
+  if(chatsRes.error)throw chatsRes.error;
 
   const remoteTrips=(feedRes.data||[]).map(row=>{
     const dt=aliDateTimeParts(row.departure_at);
@@ -4209,8 +4210,15 @@ async function syncRemoteData(){
       kind:x.operation_type==='booking'?'Оплата брони':x.operation_type==='refund'?'Возврат':'Операция по счёту',
       note:x.comment||'',balanceAfter:null,created:x.created_at}));
   }
+  const localNotifications=(db.notifications||[]).filter(n=>!n.remote);
+  const remoteNotifications=(notificationsRes.data||[]).map(n=>({
+    id:n.id,type:n.notification_type||'info',title:n.title,body:n.body,
+    targetPhone:phone,targetRole:n.target_role||getActiveProfile()?.role||'',
+    tripId:n.trip_id,uniqueKey:'',read:!!n.is_read,created:n.created_at,remote:true
+  }));
+  db.notifications=[...remoteNotifications,...localNotifications].slice(0,120);
   save();
-  renderTrips();renderDriver();renderMyTickets();updateNavWalletBalance();
+  renderTrips();renderDriver();renderMyTickets();updateNavWalletBalance();renderNotifBadge();if($('notifModal')&&!$('notifModal').classList.contains('hidden'))renderNotifList();
   if($('walletModal')&&!$('walletModal').classList.contains('hidden'))renderWalletModal();
   return true;
 }
