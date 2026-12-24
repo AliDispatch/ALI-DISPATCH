@@ -4194,7 +4194,7 @@ async function syncRemoteData(){
   if(authError||!authData?.user)return false;
   const user=authData.user, phone=String(user.phone||'').replace(/\D+/g,'').slice(-10);
   window.aliCurrentUserId=user.id;
-  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes,notificationsRes,chatsRes]=await Promise.all([
+  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes,notificationsRes,chatsRes,applicationRes]=await Promise.all([
     sb.from('trip_public_feed').select('*').order('departure_at',{ascending:true}),
     sb.from('trip_seat_occupancy').select('trip_id,seat_number,status'),
     sb.rpc('get_my_bookings_for_sync'),
@@ -4202,13 +4202,33 @@ async function syncRemoteData(){
     sb.from('wallet_transactions').select('amount,operation_type,comment,created_at').order('created_at',{ascending:false}).limit(100),
     sb.rpc('get_my_trip_private_details'),
     sb.rpc('get_my_notifications',{p_limit:80}),
-    sb.rpc('get_my_booking_chats')
+    sb.rpc('get_my_booking_chats'),
+    sb.from('driver_applications').select('application,status,updated_at').eq('user_id',user.id).maybeSingle()
   ]);
   for(const r of [feedRes,seatRes,bookingRes,walletRes,ledgerRes])if(r.error)throw r.error;
   if(privateRes.error)throw privateRes.error;
   if(notificationsRes.error)throw notificationsRes.error;
   if(chatsRes.error)throw chatsRes.error;
+  if(applicationRes.error)throw applicationRes.error;
 
+  if(applicationRes.data?.application){
+    const a=applicationRes.data.application;
+    const localStatus=applicationRes.data.status==='approved'?'Одобрено':applicationRes.data.status==='rejected'?'Отклонено':'На модерации';
+    const synced={id:'REMOTE-'+user.id,...a,licensePhoto:a.documents?.license||'',techPhoto:a.documents?.tech||'',
+      carFront:a.documents?.carFront||'',carBack:a.documents?.carBack||'',carLeft:a.documents?.carLeft||'',carRight:a.documents?.carRight||'',
+      status:localStatus,canCreateTrip:applicationRes.data.status==='approved',blocked:false,updatedAt:applicationRes.data.updated_at};
+    const idx=db.verifications.findIndex(v=>String(v.phone||'').replace(/\D+/g,'').slice(-10)===phone);
+    if(idx>=0)db.verifications[idx]=synced;else db.verifications.unshift(synced);
+    const active=getActiveProfile();
+    if(active?.role==='driver'){
+      if($('dname'))$('dname').value=a.name||active.name||'';
+      if($('dphone'))$('dphone').value=a.phone||phone;
+      if($('vName'))$('vName').value=a.name||'';
+      if($('vPhone'))$('vPhone').value=a.phone||phone;
+      if($('car'))$('car').value=a.car||'';
+      if($('plate'))$('plate').value=a.plate||'';
+    }
+  }
   const remoteTrips=(feedRes.data||[]).map(row=>{
     const dt=aliDateTimeParts(row.departure_at);
     const t={id:row.id,remote:true,driverId:row.driver_id,driver:row.driver_name||'Водитель',
