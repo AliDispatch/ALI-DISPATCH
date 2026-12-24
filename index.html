@@ -1844,7 +1844,7 @@ function renderTrips(list = null, scrollToList = false) {
   const source = list === null ? db.trips : list;
   processExpiredDepartureTrips();
   const visible = source
-    .filter(t => available(t) > 0 && t.status !== 'В пути' && t.status !== 'Завершён' && !t.hiddenFromSearchAfter1h)
+    .filter(t => available(t) > 0 && t.status !== 'В пути' && t.status !== 'Завершён' && t.status !== 'Отменён' && !t.hiddenFromSearchAfter1h)
     .filter(t => !isTripPastOneHour(t))
     .slice()
     .sort((a, b) => {
@@ -3088,13 +3088,7 @@ function formatCardExpInput(el) {
   el.value = d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d;
 }
 function openCardTopUpModal() {
-  const p = getActivePhone10();
-  if (!p) { toast('Сначала укажите телефон в профиле'); return; }
-  $('cardNumInput').value = '';
-  $('cardExpInput').value = '';
-  $('cardCvvInput').value = '';
-  $('cardAmountInput').value = '1000';
-  $('cardTopUpModal').classList.remove('hidden');
+  toast('Пополнение через Kaspi пока не подключено. Для теста администратор может зачислить Ali Coin через отдельную админ-панель.');
 }
 function closeCardTopUpModal() {
   $('cardTopUpModal').classList.add('hidden');
@@ -3698,125 +3692,29 @@ function logDriverCancellationAndAlert({ driverName, driverPhone, tripId, route,
   }
 }
 
-function confirmDriverCancelBooking() {
-  if (!pendingDriverCancel) return;
-  const { tripId, bookingId } = pendingDriverCancel;
-  const selVal = $('drvCancelReasonSelect').value;
-  const customVal = $('drvCancelCustomInput').value.trim();
-  const reason = selVal === 'Другая причина (указать свою)' ? (customVal || 'Причина указана водителем') : selVal;
-  const nowIso = new Date().toISOString();
-
-  if (pendingCancelMode === 'trip') {
-    const t = db.trips.find(x => x.id === tripId);
-    if (!t) return;
-    const drvPhone = String(t.phone || '').replace(/\D+/g, '').slice(-10);
-    let totalRefund = 0;
-    (t.bookings || []).forEach(b => {
-      if (b.status && !String(b.status).startsWith('Отменена')) {
-        const refundAmount = Number(b.amount || BOOKING_PRICE);
-        totalRefund += refundAmount;
-        const paxPhone = String(b.phone || '').replace(/\D+/g, '').slice(-10);
-        b.status = 'Отменена водителем (рейс отменён)';
-        b.cancelReason = reason;
-        b.cancelledAt = nowIso;
-        const rec = seatRecord(t, b.seat);
-        if (rec && rec.bookingId === b.id) delete seatRecords(t)[b.seat];
-        if (paxPhone && refundAmount > 0) {
-          addWalletOp(paxPhone, refundAmount, 'Возврат за отмену рейса водителем', `Рейс ${t.from} → ${t.to}. Причина: ${reason}`);
-          pushNotification({
-            type: 'info',
-            title: 'Водитель отменил рейс · Возврат средств',
-            body: `Рейс ${t.from} → ${t.to} полностью отменён водителем. Причина: ${reason}. На ваш счёт возвращено ${money(refundAmount)}.`,
-            targetPhone: paxPhone,
-            tripId: t.id
-          });
-        }
-      }
-    });
-    // Освобождаем все места и завершаем рейс как отменённый
-    t.seatRecords = {};
-    t.status = 'Завершён';
-    t.cancelReason = reason;
-    t.hiddenFromSearchAfter1h = true;
-
-    logDriverCancellationAndAlert({
-      driverName: t.driver,
-      driverPhone: drvPhone,
-      tripId: t.id,
-      route: `${t.from} → ${t.to}`,
-      bookingId: 'ВЕСЬ РЕЙС',
-      passengerPhone: '',
-      reason,
-      refundAmount: totalRefund,
-      cancelKind: 'trip'
-    });
-
-    closeDriverCancelModal();
-    refreshAllViews($('driverTrips'));
-    toast(`Рейс отменён · Возвращено пассажирам ${money(totalRefund)}`);
+async function confirmDriverCancelBooking() {
+  if(!pendingDriverCancel)return;
+  const tripId=pendingDriverCancel.tripId,bookingId=pendingDriverCancel.bookingId;
+  const t=db.trips.find(x=>String(x.id)===String(tripId));if(!t)return;
+  const selVal=$('drvCancelReasonSelect').value,customVal=$('drvCancelCustomInput').value.trim();
+  const reason=selVal==='Другая причина (указать свою)'?(customVal||'Причина указана водителем'):selVal;
+  if(t.remote){
+    const rpcName=bookingId?'driver_cancel_booking':'driver_cancel_trip';
+    const args=bookingId?{p_booking_id:bookingId,p_refund:!selVal.includes('Не брал трубку'),p_reason:reason}:{p_trip_id:t.id,p_reason:reason};
+    const {error}=await window.aliSupabase.rpc(rpcName,args);
+    if(error){toast('Сервер не смог отменить: '+error.message);return;}
+    closeDriverCancelModal();await syncRemoteData();
+    toast(bookingId?'Заказ отменён, операция и возврат проведены сервером.':'Рейс отменён, комиссии пассажирам возвращены сервером.');
     return;
   }
-
-  // Отмена отдельного клиента
-  const found = findBooking(bookingId);
-  if (!found || found.t.id !== tripId) return;
-  const { t, b } = found;
-  const isNoRefund = selVal.includes('Не брал трубку');
-  const refundAmount = isNoRefund ? 0 : Number(b.amount || BOOKING_PRICE);
-  const paxPhone = String(b.phone || '').replace(/\D+/g, '').slice(-10);
-  const drvPhone = String(t.phone || '').replace(/\D+/g, '').slice(-10);
-
-  b.status = isNoRefund ? 'Отменена водителем (без возврата)' : 'Отменена водителем';
-  b.cancelReason = reason;
-  b.cancelledAt = nowIso;
-  // Мгновенно освобождаем пассажирское место
-  const rec = seatRecord(t, b.seat);
-  if (rec && rec.bookingId === b.id) delete seatRecords(t)[b.seat];
-
-  if (paxPhone) {
-    if (refundAmount > 0) {
-      addWalletOp(
-        paxPhone,
-        refundAmount,
-        'Возврат за отмену заказа водителем',
-        `Рейс ${t.from} → ${t.to}, место «${b.seat}». Причина: ${reason}`
-      );
-      pushNotification({
-        type: 'info',
-        title: 'Водитель отменил заказ · Возврат средств',
-        body: `Заказ на рейс ${t.from} → ${t.to} (место «${b.seat}») отменён водителем. Причина: ${reason}. На ваш счёт возвращено ${money(refundAmount)}.`,
-        targetPhone: paxPhone,
-        tripId: t.id
-      });
-    } else {
-      pushNotification({
-        type: 'info',
-        title: 'Заказ отменён без возврата брони',
-        body: `Заказ на рейс ${t.from} → ${t.to} (место «${b.seat}») отменён водителем. Причина: ${reason}. Бронь не возвращается.`,
-        targetPhone: paxPhone,
-        tripId: t.id
-      });
-    }
-  }
-
-  logDriverCancellationAndAlert({
-    driverName: t.driver,
-    driverPhone: drvPhone,
-    tripId: t.id,
-    route: `${t.from} → ${t.to}`,
-    bookingId: b.id,
-    passengerPhone: paxPhone,
-    reason,
-    refundAmount,
-    cancelKind: 'booking'
-  });
-
-  closeDriverCancelModal();
-  refreshAllViews($('driverTrips'));
-  toast(isNoRefund ? 'Заказ отменён БЕЗ возврата брони · Место свободно' : `Заказ отменён · Возвращено ${money(refundAmount)} · Место свободно`);
+  if(bookingId){
+    const found=findBooking(bookingId);if(!found)return;
+    const b=found.b;b.status='Отменена водителем';b.cancelReason=reason;
+    const rec=seatRecord(t,b.seat);if(rec&&rec.bookingId===b.id)delete seatRecords(t)[b.seat];
+  }else{t.status='Отменён';(t.bookings||[]).forEach(b=>{if(!String(b.status).startsWith('Отменена'))b.status='Отменена водителем';});}
+  closeDriverCancelModal();refreshAllViews($('driverTrips'));toast('Изменение сохранено.');
 }
 
-// Обновляем выдачу бана, чтобы сохранять banHours, banStartedAt, banReason
 function adminBanDriverHours(verifId) {
   const v = db.verifications.find(x => x.id === verifId);
   if (!v) return;
@@ -4260,16 +4158,18 @@ async function syncRemoteData(){
   if(authError||!authData?.user)return false;
   const user=authData.user, phone=String(user.phone||'').replace(/\D+/g,'').slice(-10);
   window.aliCurrentUserId=user.id;
-  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes]=await Promise.all([
+  const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes,contactsRes]=await Promise.all([
     sb.from('trip_public_feed').select('*').order('departure_at',{ascending:true}),
     sb.from('trip_seat_occupancy').select('trip_id,seat_number,status'),
     sb.from('bookings').select('*').order('created_at',{ascending:false}),
     sb.rpc('ensure_wallet'),
     sb.from('wallet_transactions').select('amount,operation_type,comment,created_at').order('created_at',{ascending:false}).limit(100),
-    sb.rpc('get_my_trip_private_details')
+    sb.rpc('get_my_trip_private_details'),
+    sb.rpc('get_my_booking_contacts')
   ]);
   for(const r of [feedRes,seatRes,bookingRes])if(r.error)throw r.error;
   if(privateRes.error)throw privateRes.error;
+  if(contactsRes.error)throw contactsRes.error;
   const remoteTrips=(feedRes.data||[]).map(row=>{
     const dt=aliDateTimeParts(row.departure_at);
     const t={id:row.id,remote:true,driverId:row.driver_id,driver:row.driver_name||'Водитель',
@@ -4288,12 +4188,13 @@ async function syncRemoteData(){
     const labels=seatNames(t),label=labels[Number(seat.seat_number)-1];if(!label)continue;
     t.seatRecords[label]={kind:'online',status:seat.status==='paid'?'Оплачена':'Ожидает оплаты'};
   }
+  const passengerContacts=new Map((contactsRes.data||[]).map(x=>[String(x.booking_id),String(x.passenger_phone||'').replace(/\D+/g,'').slice(-10)]));
   for(const row of bookingRes.data||[]){
     const t=byId.get(String(row.trip_id));if(!t)continue;
     const labels=seatNames(t),seat=labels[Number(row.seat_number)-1];if(!seat)continue;
     const mine=row.passenger_id===user.id;
     const b={id:row.id,groupId:row.id,name:row.passenger_name||(mine?(getActiveProfile()?.name||'Пассажир'):'Пассажир'),
-      phone:mine?phone:'',pickup:row.pickup_address||'',luggage:row.luggage||'',
+      phone:mine?phone:(passengerContacts.get(String(row.id))||''),pickup:row.pickup_address||'',luggage:row.luggage||'',
       pickupTime:row.pickup_time||t.time,seat,
       status:row.status==='paid'?'Оплачена':row.status==='cancelled'?'Отменена':'Ожидает оплаты',
       amount:Number(row.amount_kzt),tripPrice:Number(t.fare)+SERVICE_MARKUP,fee:Number(row.amount_kzt),created:row.created_at};
