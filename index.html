@@ -3291,7 +3291,12 @@ async function createAliCoinTopup() {
   status.textContent = 'Подготавливаем защищённый счёт Kaspi…';
   try {
     const { data, error } = await window.aliSupabase.functions.invoke('qutpay-create-topup', { body: { amount } });
-    if (error || !data?.ok || !data?.payUrl) throw new Error(data?.message || error?.message || 'Не удалось создать счёт');
+    if (error) {
+      let detail = '';
+      try { if (error.context) { const body = await error.context.json(); detail = body?.message || body?.error || ''; } } catch (_) {}
+      throw new Error(detail || error.message || 'Не удалось создать счёт');
+    }
+    if (!data?.ok || !data?.payUrl) throw new Error(data?.message || data?.error || 'Не удалось создать счёт');
     status.innerHTML = '<b>Счёт создан.</b> Перейдите к оплате Kaspi. После подтверждения деньги автоматически поступят на Ali Coin.';
     const link = document.createElement('a');
     link.href = data.payUrl;
