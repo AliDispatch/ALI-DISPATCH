@@ -2176,7 +2176,7 @@ function renderMyTickets() {
   mine.sort((a, b) => (b.b.created || '').localeCompare(a.b.created || ''));
 
   const filtered = mine.filter(({ t, b }) => {
-    const isPast = t.status === 'Завершён' || b.status.startsWith('Отменена');
+    const isPast = t.status === 'Завершён' || t.status === 'Отменён' || b.status.startsWith('Отменена');
     return currentTicketsTab === 'active' ? !isPast : isPast;
   });
 
@@ -2260,7 +2260,7 @@ function renderDriver() {
   const box = $('driverTrips');
   if (!box) return;
   const currentPhone=getActivePhone10();
-  const filtered = db.trips.filter(t => (t.remote ? t.driverId===window.aliCurrentUserId : String(t.phone||'').replace(/\D+/g,'').slice(-10)===currentPhone) && (currentDriverTripsTab === 'active' ? t.status !== 'Завершён' && t.status !== 'Отменён' : t.status === 'Завершён'));
+  const filtered = db.trips.filter(t => (t.remote ? t.driverId===window.aliCurrentUserId : String(t.phone||'').replace(/\D+/g,'').slice(-10)===currentPhone) && (currentDriverTripsTab === 'active' ? t.status !== 'Завершён' && t.status !== 'Отменён' : t.status === 'Завершён' || t.status === 'Отменён'));
   if (!filtered.length) {
     box.innerHTML = currentDriverTripsTab === 'active'
       ? '<div class="empty">Активных поездок пока нет. Опубликуйте поездку выше.</div>'
