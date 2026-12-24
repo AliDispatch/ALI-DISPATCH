@@ -109,7 +109,7 @@ async function loadApplications(){
 async function review(userId,status){
  const label=status==='approved'?'одобрить':status==='rejected'?'отклонить':'вернуть на модерацию';
  if(!confirm('Точно '+label+' заявку?'))return;
- const update={status,updated_at:new Date().toISOString(),reviewed_at:new Date().toISOString(),reviewed_by:currentUser.id};
+ const update={status,updated_at:new Date().toISOString(),reviewed_at:status==='pending'?null:new Date().toISOString(),reviewed_by:status==='pending'?null:currentUser.id};
  const {error}=await sb.from('driver_applications').update(update).eq('user_id',userId);
  if(error){msg('Не удалось изменить статус: '+error.message);return}
  msg('Статус заявки обновлён в общей базе.');await loadApplications();
