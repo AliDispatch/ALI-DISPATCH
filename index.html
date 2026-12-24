@@ -2235,7 +2235,7 @@ function setDriverTripsTab(tab) {
   flashEl($('driverTrips'));
 }
 
-function toggleDirectPassenger(tripId, seat) {
+async function toggleDirectPassenger(tripId, seat) {
   const t = db.trips.find(x => String(x.id) === String(tripId));
   if (!t) return;
   if(t.remote){
