@@ -1949,7 +1949,7 @@ async function addTrip() {
 
 // Бронирование// Бронирование
 function openBooking(id) {
-  selectedTrip = db.trips.find(t => t.id === id);
+  selectedTrip = db.trips.find(t => String(t.id) === String(id));
   selectedSeats = [];
   if (!selectedTrip) return;
   const saved = getActiveProfile();
@@ -2073,25 +2073,31 @@ async function payDemoGroup(idsStr) {
 
 function findBooking(id) {
   for (const t of db.trips) {
-    const b = (t.bookings || []).find(x => x.id === id);
+    const b = (t.bookings || []).find(x => String(x.id) === String(id));
     if (b) return { t, b };
   }
   return null;
 }
 
-function cancelBooking(id) {
- const f=findBooking(id);if(!f)return;const {t,b}=f;if(String(b.status).startsWith('Отменена'))return;
- const paid=b.status==='Оплачена';const startAt=tripStartTimestamp(t);const hoursLeft=(startAt-Date.now())/3600000;const refund=paid&&hoursLeft>8;
- const msg=paid?(refund?'Отменить бронь? До поездки больше 8 часов — монеты вернутся на внутренний счёт.':'Отменить бронь? До поездки осталось 8 часов или меньше — монеты не возвращаются.'):'Отменить неоплаченную бронь?';
- showSiteConfirm('Отмена брони',msg,()=>{
- b.status=refund?'Отменена (возврат)':'Отменена (без возврата)';
- const rec=seatRecord(t,b.seat);if(rec&&rec.bookingId===b.id)delete seatRecords(t)[b.seat];
- if(refund){addWalletOp(b.phone,Number(b.amount||BOOKING_PRICE),'Возврат за отменённую бронь',`Возврат по билету ${b.id}`);pushNotification({type:'info',title:'Средства возвращены',body:`${money(b.amount||BOOKING_PRICE)} возвращено на внутренний счёт.`,targetPhone:b.phone,targetRole:'passenger',tripId:t.id});}
- pushNotification({type:'info',title:'Пассажир отменил бронь',body:`Пассажир ${b.name} отменил бронь места «${b.seat}» на рейсе ${t.from} → ${t.to}. ${refund?'Монеты возвращены.':'Возврата нет: до поездки 8 часов или меньше.'}`,targetPhone:t.phone,targetRole:'driver',tripId:t.id});
- refreshAllViews($('myTicketsList'));toast(refund?'Бронь отменена. Монеты возвращены на счёт.':'Бронь отменена без возврата монет.');
- });
+async function cancelBooking(id) {
+  const found=findBooking(id);if(!found)return;const t=found.t,b=found.b;
+  if(String(b.status).startsWith('Отменена'))return;
+  const paid=b.status==='Оплачена',hoursLeft=(tripStartTimestamp(t)-Date.now())/3600000,refund=paid&&hoursLeft>8;
+  const msg=paid?(refund?'Отменить бронь? До поездки больше 8 часов — сервер вернёт бронь на счёт.':'Отменить бронь? До поездки 8 часов или меньше — возврата не будет.'):'Отменить неоплаченную бронь?';
+  showSiteConfirm('Отмена брони',msg,async()=>{
+    if(t.remote){
+      const {data,error}=await window.aliSupabase.rpc('cancel_booking',{p_booking_id:id});
+      if(error){toast('Не удалось отменить бронь: '+error.message);return;}
+      await syncRemoteData();
+      toast(Number(data?.[0]?.refunded||0)>0?'Бронь отменена. Средства возвращены на общий счёт.':'Бронь отменена.');
+      return;
+    }
+    b.status=refund?'Отменена (возврат)':'Отменена (без возврата)';
+    const rec=seatRecord(t,b.seat);if(rec&&rec.bookingId===b.id)delete seatRecords(t)[b.seat];
+    if(refund)addWalletOp(b.phone,Number(b.amount||BOOKING_PRICE),'Возврат за отменённую бронь','Возврат по билету '+b.id);
+    refreshAllViews($('myTicketsList'));toast(refund?'Бронь отменена. Монеты возвращены на счёт.':'Бронь отменена без возврата монет.');
+  });
 }
-
 function showTicket(t, b) {
   const isPaid = b.status === 'Оплачена';
   $('ticketContent').innerHTML = `
@@ -2218,8 +2224,9 @@ function setDriverTripsTab(tab) {
 }
 
 function toggleDirectPassenger(tripId, seat) {
-  const t = db.trips.find(x => x.id === tripId);
+  const t = db.trips.find(x => String(x.id) === String(tripId));
   if (!t) return;
+  if(t.remote){toast('Отметка прямого клиента для серверного рейса ещё не подключена.');return;}
   const rec = seatRecord(t, seat);
   if (rec && rec.kind === 'direct') {
     delete seatRecords(t)[seat];
@@ -2321,60 +2328,27 @@ function renderDriver() {
 }
 
 function confirmStartTrip(id) {
-  const t = db.trips.find(x => x.id === id);
-  if (!t || t.status === 'В пути' || t.status === 'Завершён') return;
-  askConfirm(
-    'Вы уверены?',
-    `Начать рейс ${t.from} → ${t.to} (${dateFmt(t.date)} в ${t.time})? Статус рейса изменится на «В пути».`,
-    'Да, начать рейс',
-    () => {
-      t.status = 'В пути';
-      save();
-      notifyDriverDeparted(t);
-      refreshAllViews($('driverTrips'));
-      const btn = $('startTripBtn-' + t.id);
-      if (btn) flashEl(btn);
-      toast('Рейс начат · Пассажирам отправлено «Водитель выехал»');
-    }
-  );
-}
-
-function finishTrip(id) {
-  const t = db.trips.find(x => x.id === id);
-  if (!t) return;
-  t.status = 'Завершён';
-  const notifiedPhones = new Set();
-  (t.bookings || []).forEach(b => {
-    if (b.status && !b.status.startsWith('Отменена')) {
-      const p = String(b.phone || '').replace(/\D+/g, '').slice(-10);
-      if (p && !notifiedPhones.has(p)) {
-        notifiedPhones.add(p);
-        pushNotification({
-          type: 'finished',
-          title: 'Поездка завершена',
-          body: `Рейс ${t.from} → ${t.to} (${dateFmt(t.date)} ${t.time}) завершён. Спасибо, что выбрали ALI DISPATCH!`,
-          targetPhone: p,
-          targetRole: 'passenger',
-          tripId: t.id,
-          uniqueKey: `fin_${t.id}_${p}`
-        });
-      }
-    }
+  const t=db.trips.find(x=>String(x.id)===String(id));if(!t||t.status==='В пути'||t.status==='Завершён')return;
+  askConfirm('Вы уверены?','Начать рейс '+t.from+' → '+t.to+' ('+dateFmt(t.date)+' в '+t.time+')?','Да, начать рейс',async()=>{
+    if(t.remote){
+      const {error}=await window.aliSupabase.rpc('set_trip_status',{p_trip_id:t.id,p_status:'started'});
+      if(error){toast('Не удалось изменить статус: '+error.message);return;}
+      await syncRemoteData();
+    }else{t.status='В пути';save();refreshAllViews($('driverTrips'));}
+    toast('Рейс переведён в статус «В пути» в общей базе.');
   });
-  if (!notifiedPhones.size) {
-    pushNotification({
-      type: 'finished',
-      title: 'Рейс завершён',
-      body: `Рейс ${t.from} → ${t.to} перенесён в «Предыдущие поездки».`,
-      tripId: t.id,
-      uniqueKey: `fin_${t.id}`
-    });
-  }
-  refreshAllViews($('driverTrips'));
-  toast('Рейс завершён — уведомления отправлены');
+}
+async function finishTrip(id) {
+  const t=db.trips.find(x=>String(x.id)===String(id));if(!t)return;
+  if(t.remote){
+    const {error}=await window.aliSupabase.rpc('set_trip_status',{p_trip_id:t.id,p_status:'completed'});
+    if(error){toast('Не удалось завершить рейс: '+error.message);return;}
+    await syncRemoteData();
+  }else{t.status='Завершён';refreshAllViews($('driverTrips'));}
+  toast('Рейс завершён и статус сохранён на сервере.');
 }
 
-// Рендер админки с просмотром документов, 4 фото авто и блокировками
+// Рендер админки// Рендер админки с просмотром документов, 4 фото авто и блокировками
 function renderAdmin() {
   const verifBox = $('adminVerifList');
   if (verifBox) {
