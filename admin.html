@@ -42,11 +42,45 @@ button.green{background:#176a4c}button.red{background:#71343b}button:disabled{op
 .photo-viewer img{max-width:min(96vw,1100px);max-height:88vh;object-fit:contain}
 .photo-close{position:absolute;top:14px;right:14px}
 @media(max-width:600px){.driver-docs{grid-template-columns:repeat(2,minmax(0,1fr))}.driver-doc img{height:145px}}
+.admin-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.admin-tabs button.active{background:#176a4c;box-shadow:0 0 0 1px #39c98b inset}
+.income-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.income-toolbar input{flex:1;min-width:190px;padding:11px;border-radius:9px;border:1px solid var(--line);background:#101923;color:var(--text);font:inherit}
+.income-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:12px 0}
+.income-card{background:#101923;border:1px solid var(--line);border-radius:11px;padding:13px}
+.income-card b{display:block;font-size:22px;margin-top:5px}
+.income-driver{border:1px solid var(--line);border-radius:12px;padding:13px;margin:12px 0;background:#101923}
+.income-trip{border-top:1px solid var(--line);padding:11px 0}
+.income-passenger{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:13px;padding:5px 0}
+.income-passenger b{color:var(--text)}
+.income-amount{font-weight:800;color:var(--green)}
+.loading-line{height:4px;border-radius:8px;overflow:hidden;background:#26364a;margin:10px 0}
+.loading-line:after{content:'';display:block;height:100%;width:35%;background:var(--green);border-radius:8px;animation:loadingSweep 1.25s ease-in-out infinite}
+@keyframes loadingSweep{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
+button{transition:background .18s ease,transform .16s ease,border-color .18s ease}
+button:active{transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
 <header><div class="top"><h1>ALI DISPATCH · Администрирование</h1><div><span id="who" class="muted"></span> <button id="reload">Обновить</button> <button id="logout">Выйти</button></div></div></header>
 <main class="wrap"><div id="message">Проверяем доступ администратора…</div>
+<nav class="admin-tabs" id="adminTabs" style="display:none" aria-label="Разделы админки">
+ <button type="button" class="active" data-admin-tab="overview" onclick="switchAdminTab('overview')">Обзор</button>
+ <button type="button" data-admin-tab="income" onclick="switchAdminTab('income')">Доходы водителей</button>
+</nav>
+<section class="panel" id="incomePanel" style="display:none">
+ <div class="top"><div><h2 style="font-size:18px;margin:0">Детализация доходов водителей</h2><div class="muted">Оплаченные онлайн-места и клиенты, отмеченные водителем после выезда</div></div><button onclick="loadIncomeAdmin()">Обновить</button></div>
+ <div class="income-toolbar">
+  <button type="button" class="active" data-income-period="month" onclick="setAdminIncomePeriod('month')">Месяц</button>
+  <button type="button" data-income-period="week" onclick="setAdminIncomePeriod('week')">Неделя</button>
+  <button type="button" data-income-period="day" onclick="setAdminIncomePeriod('day')">День</button>
+  <input id="incomeAdminSearch" type="search" placeholder="Найти водителя по имени или телефону">
+ </div>
+ <div id="incomeAdminSummary" class="income-summary"></div>
+ <div id="incomeAdminList"><div class="loading-line"></div><div class="muted">Загружаем детализацию…</div></div>
+ <p class="muted" style="font-size:12px">Доход считается по числу реально занятых мест: цена рейса за каждое место. Отметки «Я нашёл клиента» учитываются после начала или завершения рейса. Пустые места не учитываются.</p>
+</section>
 <section class="panel" id="dashboardPanel" style="display:none"><div class="top"><h2 style="font-size:18px;margin:0">Обзор платформы</h2><button onclick="loadDashboard()">Обновить обзор</button></div><div id="stats" class="grid" style="margin-top:12px"></div><h3>Последние пользователи</h3><div id="usersList"></div></section>
 <details class="panel" id="bookingsPanel" style="display:none"><summary>Последние билеты и бронирования</summary><div id="adminBookings" style="margin-top:12px"></div></details>
 <details class="panel" id="financePanel" style="display:none"><summary>Финансовые операции Ali Coin</summary><div id="adminFinance" style="margin-top:12px"></div></details>
@@ -71,6 +105,9 @@ const sb=window.supabase.createClient('https://ieuygjmnqyktuuszstyi.supabase.co'
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let currentUser=null;
+let adminIncomeRows=[];
+let adminIncomePeriod='month';
+let adminTab='overview';
 function msg(s){$('message').textContent=s}
 async function init(){
  const {data,error}=await sb.auth.getUser();
@@ -81,6 +118,7 @@ async function init(){
  if(!(roles||[]).some(x=>x.role==='admin')){msg('Доступ запрещён: у этого аккаунта нет роли администратора.');return}
  $('walletTools').style.display='block';$('dashboardPanel').style.display='block';$('bookingsPanel').style.display='block';$('financePanel').style.display='block';$('auditPanel').style.display='block';
  msg('Доступ подтверждён. Админ-панель подключена к общей базе Supabase.');
+ $('adminTabs').style.display='flex';
  await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications()]);
 }
 
@@ -117,7 +155,47 @@ async function loadAudit(){
  const rows=Array.isArray(data)?data:[];
  $('adminAudit').innerHTML=rows.length?rows.map(x=>'<div class="panel" style="margin:8px 0;padding:11px"><b>'+esc(x.action||'Действие')+'</b><div class="muted">'+esc(x.admin_id||'')+' → '+esc(x.target_user_id||'')+' · '+(x.created_at?new Date(x.created_at).toLocaleString('ru-RU'):'')+'</div><pre style="white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)">'+esc(JSON.stringify(x.details||{},null,2))+'</pre></div>').join(''):'<div class="muted">Записей пока нет.</div>';
 }
-async function reloadAll(){await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications()]);}
+async function reloadAll(){await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications()]);if(adminTab==='income')await loadIncomeAdmin();}
+function switchAdminTab(tab){
+ adminTab=tab;
+ $('incomePanel').style.display=tab==='income'?'block':'none';
+ for(const id of ['dashboardPanel','bookingsPanel','financePanel','auditPanel','driversPanel','walletTools'])$(id).style.display=tab==='overview'?(id==='dashboardPanel'||id==='walletTools'?'block':''):'none';
+ document.querySelectorAll('[data-admin-tab]').forEach(b=>b.classList.toggle('active',b.dataset.adminTab===tab));
+ if(tab==='income')loadIncomeAdmin();
+}
+function adminIncomeRange(period){
+ const now=new Date(),start=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+ if(period==='week'){const day=(start.getDay()+6)%7;start.setDate(start.getDate()-day);}
+ else if(period==='month')start.setDate(1);
+ const end=new Date(start);
+ if(period==='day')end.setDate(end.getDate()+1);
+ else if(period==='week')end.setDate(end.getDate()+7);
+ else end.setMonth(end.getMonth()+1);
+ return {start,end};
+}
+function setAdminIncomePeriod(period){
+ adminIncomePeriod=period;
+ document.querySelectorAll('[data-income-period]').forEach(b=>b.classList.toggle('active',b.dataset.incomePeriod===period));
+ renderAdminIncome();
+}
+async function loadIncomeAdmin(){
+ const out=$('incomeAdminList');out.innerHTML='<div class="loading-line"></div><div class="muted">Загружаем доходы и рейсы…</div>';
+ const {data,error}=await sb.rpc('admin_get_driver_income_history',{p_limit:2000});
+ if(error){out.textContent='Не удалось загрузить детализацию: '+error.message;return;}
+ adminIncomeRows=Array.isArray(data)?data:[];
+ renderAdminIncome();
+}
+function renderAdminIncome(){
+ const {start,end}=adminIncomeRange(adminIncomePeriod);
+ const search=($('incomeAdminSearch').value||'').trim().toLowerCase();
+ const rows=adminIncomeRows.filter(r=>{if(!r.departure_at)return false;const d=new Date(r.departure_at);return d>=start&&d<end&&(!search||[r.driver_name,r.driver_phone].join(' ').toLowerCase().includes(search));});
+ const drivers=new Map();
+ rows.forEach(r=>{const key=r.driver_id;if(!drivers.has(key))drivers.set(key,{...r,trips:new Map(),total:0,seats:0});const d=drivers.get(key);const tripKey=r.trip_id;if(!d.trips.has(tripKey))d.trips.set(tripKey,{...r,passengers:[],income:0});const t=d.trips.get(tripKey);if(r.seat_number!==null&&r.seat_number!==undefined){t.passengers.push(r);t.income+=Number(r.seat_income_kzt||0);d.total+=Number(r.seat_income_kzt||0);d.seats++;}});
+ const list=[...drivers.values()].sort((a,b)=>b.total-a.total);
+ const total=list.reduce((n,d)=>n+d.total,0),seatCount=list.reduce((n,d)=>n+d.seats,0),tripCount=list.reduce((n,d)=>n+d.trips.size,0);
+ $('incomeAdminSummary').innerHTML=[['Общий доход',total.toLocaleString('ru-RU')+' ₸'],['Занятых мест',seatCount],['Рейсов',tripCount],['Водителей',list.length]].map(([k,v])=>'<div class="income-card"><span class="muted">'+k+'</span><b>'+v+'</b></div>').join('');
+ $('incomeAdminList').innerHTML=list.length?list.map(d=>'<article class="income-driver"><div class="top"><div><b>'+esc(d.driver_name||'Водитель')+'</b><div class="muted">'+esc(d.driver_phone||'Телефон не указан')+'</div></div><b class="income-amount">'+d.total.toLocaleString('ru-RU')+' ₸</b></div>'+[...d.trips.values()].sort((a,b)=>new Date(b.departure_at)-new Date(a.departure_at)).map(t=>'<div class="income-trip"><div class="top"><div><b>'+esc(t.origin)+' → '+esc(t.destination)+'</b><div class="muted">'+new Date(t.departure_at).toLocaleString('ru-RU')+' · '+esc(t.plate_number||'Авто не указано')+' · '+esc(t.trip_status)+'</div></div><b class="income-amount">'+t.income.toLocaleString('ru-RU')+' ₸</b></div>'+(t.passengers.length?t.passengers.map(p=>'<div class="income-passenger"><span><b>Место '+esc(p.seat_number)+' · '+esc(p.passenger_name||'Пассажир')+'</b><br>'+esc(p.seat_source==='direct'?'Клиент водителя':'Онлайн-бронирование')+(p.passenger_phone?' · '+esc(p.passenger_phone):'')+'</span><b>'+Number(p.seat_income_kzt||0).toLocaleString('ru-RU')+' ₸</b></div>').join(''):'<div class="muted" style="padding-top:7px">Пустой рейс · 0 ₸</div>')+'</div>').join('')+'</article>').join(''):'<div class="muted">За выбранный период поездок не найдено.</div>';
+}
 let driverApplicationRows = [];
 const driverDocKinds = [['driverPhoto','Фото водителя'],['license','Водительские права'],['tech','Техпаспорт'],['carFront','Авто спереди'],['carBack','Авто сзади'],['carLeft','Авто слева'],['carRight','Авто справа']];
 async function loadApplications(){
@@ -182,6 +260,7 @@ async function review(userId,status){
 }
 $('walletCredit').onclick=adjustWallet;
 async function adjustWallet(){const phone=$('walletPhone').value.replace(/\D+/g,'').slice(-10),amount=Number($('walletAmount').value),comment=$('walletComment').value.trim();if(phone.length!==10||!Number.isSafeInteger(amount)||amount<=0){$('walletResult').textContent='Проверь телефон и сумму.';return;}$('walletCredit').disabled=true;const {data,error}=await sb.rpc('admin_adjust_wallet',{p_phone:phone,p_amount:amount,p_comment:comment||'Тестовое пополнение'});$('walletCredit').disabled=false;if(error){$('walletResult').textContent='Ошибка: '+error.message;return;}$('walletResult').textContent='Зачислено '+amount.toLocaleString('ru-RU')+' ₸. Новый баланс: '+Number(data).toLocaleString('ru-RU')+' ₸.';}
+$('incomeAdminSearch').addEventListener('input',renderAdminIncome);
 $('reload').onclick=reloadAll;
 $('logout').onclick=async()=>{await sb.auth.signOut();location.href='./index.html'};
 init();
