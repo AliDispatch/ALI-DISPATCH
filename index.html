@@ -1575,7 +1575,7 @@ async function submitVerification() {
   if (!isValidDocNumber(licenseNum) || !isValidDocNumber(techNum)) { toast('Укажите номер прав и техпаспорта'); return; }
 
   const kinds = ['license','tech','carFront','carBack','carLeft','carRight'];
-  const prevIdx = db.verifications.findIndex(v => String(v.phone || '').replace(/\\D+/g, '').slice(-10) === phone);
+  const prevIdx = db.verifications.findIndex(v => String(v.phone || '').replace(/\D+/g, '').slice(-10) === phone);
   const prev = prevIdx >= 0 ? db.verifications[prevIdx] : null;
   const uploads = {
     license: verifUploads.license || (prev && prev.licensePhoto) || '',
@@ -1592,8 +1592,8 @@ async function submitVerification() {
   const { data: authData, error: authError } = await client.auth.getUser();
   if (authError || !authData?.user) { toast('Сначала войдите по SMS'); return; }
   const user = authData.user;
-  const authPhone = String(user.phone || '').replace(/\\D+/g, '').slice(-10);
-  if (authPhone !== String(phone).replace(/\\D+/g, '').slice(-10)) {
+  const authPhone = String(user.phone || '').replace(/\D+/g, '').slice(-10);
+  if (authPhone !== String(phone).replace(/\D+/g, '').slice(-10)) {
     toast('Телефон заявки должен совпадать с подтверждённым номером аккаунта'); return;
   }
 
@@ -4405,9 +4405,9 @@ console.log('ALI DISPATCH: Supabase initialized');
   try {
     const { data, error } = await window.aliSupabase.auth.getSession();
     if (error) throw error;
-    const authPhone = String(data?.session?.user?.phone || '').replace(/\\D+/g, '').slice(-10);
+    const authPhone = String(data?.session?.user?.phone || '').replace(/\D+/g, '').slice(-10);
     const localProfile = JSON.parse(localStorage.getItem('ali_dispatch_profile_v9') || 'null');
-    if (!authPhone || !localProfile || String(localProfile.phone || '').replace(/\\D+/g, '').slice(-10) !== authPhone) {
+    if (!authPhone || !localProfile || String(localProfile.phone || '').replace(/\D+/g, '').slice(-10) !== authPhone) {
       $('profileGate').classList.remove('hidden');
       if (authPhone && $('profilePhone')) $('profilePhone').value = authPhone;
       if (authPhone && $('smsCodeField')) $('smsCodeField').classList.add('hidden');
@@ -4415,6 +4415,36 @@ console.log('ALI DISPATCH: Supabase initialized');
       if ($('waCodeHint')) $('waCodeHint').textContent = authPhone
         ? 'Телефон уже подтверждён. Укажите имя и выберите роль для входа.'
         : 'Для входа необходимо подтвердить номер настоящим SMS-кодом.';
+    }
+    if (authPhone && localProfile && String(localProfile.phone || '').replace(/\D+/g, '').slice(-10) === authPhone && data?.session?.user?.id) {
+      const { data: remoteApplication, error: applicationError } = await window.aliSupabase
+        .from('driver_applications').select('application,status,updated_at')
+        .eq('user_id', data.session.user.id).maybeSingle();
+      if (applicationError) console.warn('Driver application sync:', applicationError.message);
+      if (remoteApplication?.application) {
+        const a = remoteApplication.application;
+        const localStatus = remoteApplication.status === 'approved' ? 'Одобрено' : remoteApplication.status === 'rejected' ? 'Отклонено' : 'На модерации';
+        const synced = {
+          id: 'REMOTE-' + data.session.user.id, ...a,
+          licensePhoto: a.documents?.license || '', techPhoto: a.documents?.tech || '',
+          carFront: a.documents?.carFront || '', carBack: a.documents?.carBack || '',
+          carLeft: a.documents?.carLeft || '', carRight: a.documents?.carRight || '',
+          status: localStatus, canCreateTrip: remoteApplication.status === 'approved',
+          blocked: false, updatedAt: remoteApplication.updated_at
+        };
+        const idx = db.verifications.findIndex(v => String(v.phone || '').replace(/\D+/g, '').slice(-10) === authPhone);
+        if (idx >= 0) db.verifications[idx] = synced; else db.verifications.unshift(synced);
+        save();
+        if (localProfile.role === 'driver') {
+          $('dname').value = a.name || localProfile.name || '';
+          $('dphone').value = a.phone || authPhone;
+          $('vName').value = a.name || '';
+          $('vPhone').value = a.phone || authPhone;
+          $('car').value = a.car || '';
+          $('plate').value = a.plate || '';
+          if (typeof renderDriver === 'function') renderDriver();
+        }
+      }
     }
   } catch (error) {
     console.error('ALI DISPATCH session check failed:', error?.message || 'unknown');
