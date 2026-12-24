@@ -4167,7 +4167,7 @@ async function syncRemoteData(){
     sb.rpc('get_my_trip_private_details'),
     sb.rpc('get_my_booking_contacts')
   ]);
-  for(const r of [feedRes,seatRes,bookingRes])if(r.error)throw r.error;
+  for(const r of [feedRes,seatRes,bookingRes,walletRes,ledgerRes])if(r.error)throw r.error;
   if(privateRes.error)throw privateRes.error;
   if(contactsRes.error)throw contactsRes.error;
   const remoteTrips=(feedRes.data||[]).map(row=>{
