@@ -900,9 +900,50 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
     </div>
     <div id="waCodeHint" class="tiny" style="margin-top:6px">Укажите имя и номер, затем запросите настоящий код по SMS.</div>
   </div>
-  <button id="verifySmsContinueBtn" class="btn green" type="button" style="width:100%" onclick="saveProfile()">Подтвердить номер и продолжить</button>
+  <div class="notice" style="margin:12px 0">
+ <label style="display:flex;gap:9px;align-items:flex-start"><input id="profileTermsCheck" type="checkbox" style="margin-top:4px"><span>Принимаю <a href="#" onclick="event.preventDefault();openLegalDocument()">пользовательское соглашение и оферту</a>.</span></label>
+ <label style="display:flex;gap:9px;align-items:flex-start;margin-top:8px"><input id="profilePrivacyCheck" type="checkbox" style="margin-top:4px"><span>Даю согласие на обработку персональных данных в целях работы ALI DISPATCH, согласно <a href="#" onclick="event.preventDefault();openLegalDocument('privacy')">политике конфиденциальности</a>.</span></label>
+</div>
+<button id="verifySmsContinueBtn" class="btn green" type="button" style="width:100%" onclick="saveProfile()">Подтвердить номер и продолжить</button>
   <p class="tiny">Вход защищён кодом Supabase Auth. Код отправляется через ALI DISPATCH SMS.</p>
 </div></div>
+
+<!-- Документы ALI DISPATCH -->
+<div id="legalModal" class="profile-gate hidden" style="z-index:100">
+ <div class="profile-card" style="max-width:760px;max-height:90vh;overflow:auto">
+  <div class="row"><div><div class="eyebrow">ALI DISPATCH · ДОКУМЕНТЫ</div><h2 style="margin:4px 0">Условия использования и оферта</h2></div><button class="btn small" onclick="closeLegalDocument()">Закрыть</button></div>
+  <div class="notice warn">Проект документа. До публичного запуска необходимо заполнить реквизиты ИП, подготовить казахскую версию и перенести базу персональных данных на территорию Казахстана.</div>
+  <details open id="legalOffer"><summary><b>Публичная оферта и пользовательское соглашение</b></summary>
+   <div class="legal-copy">
+    <p><b>1. Оператор.</b> Сервис ALI DISPATCH (далее — Сервис) предоставляет информационно-диспетчерские функции для поиска поездок, бронирования мест и связи пассажиров с водителями. Оператор: Индивидуальный предприниматель <b>[указать ФИО ИП полностью]</b>, ИИН <b>[указать ИИН]</b>, адрес регистрации/местонахождения <b>[указать адрес]</b>, телефон <b>[указать номер]</b>, электронная почта <b>[указать email]</b>. Пока эти поля не заполнены, документ не является готовой к публикации офертой.</p>
+    <p><b>2. Роль Сервиса.</b> ALI DISPATCH предоставляет программную платформу и организационно-информационные услуги. Перевозку выполняет водитель, разместивший поездку, самостоятельно и от своего имени. Сервис не является перевозчиком, не владеет указанными автомобилями и не управляет действиями водителя на дороге. Это не освобождает Оператора от ответственности за качество собственных услуг и обязанностей, установленных законодательством.</p>
+    <p><b>3. Регистрация и безопасность.</b> Пользователь указывает достоверные сведения и подтверждает номер телефона одноразовым SMS-кодом. Запрещено использовать чужой аккаунт, публиковать ложные сведения, обходить ограничения, нарушать права других пользователей. Водитель обязан иметь необходимые документы, право управления, законные основания для перевозки и исправный автомобиль. Проверка документов Сервисом не заменяет проверку компетентными органами и не является гарантией безаварийности.</p>
+    <p><b>4. Бронирование и стоимость.</b> До подтверждения поездки пользователь видит маршрут, время, автомобиль, доступные места и цену поездки. За онлайн-бронирование Сервис сейчас списывает с внутреннего баланса Ali Coin комиссию <b>500 ₸ за каждое место</b>. Стоимость самой перевозки пассажир оплачивает непосредственно водителю; ALI DISPATCH сейчас не принимает оплату тарифа перевозки и не проводит прямые платежи через Kaspi. Внутренний баланс отражает учётные единицы Сервиса: 1 Ali Coin соответствует 1 ₸ для расчётов внутри платформы. На текущем этапе самостоятельное пополнение баланса пользователем и вывод Ali Coin не реализованы; тестовые зачисления выполняются администратором.</p>
+    <p><b>5. Отмена и возврат.</b> При добровольной отмене пассажиром оплаченного онлайн-бронирования не позднее чем за <b>4 часа до времени отправления</b> комиссия за бронирование зачисляется обратно на внутренний баланс Ali Coin. При отмене менее чем за 4 часа обычный возврат комиссии по правилам Сервиса не производится. Если поездку отменяет водитель или Сервис либо услуга не оказывается по причинам, за которые отвечает соответствующая сторона, возврат и иные требования рассматриваются с учётом законодательства Республики Казахстан. Настоящие условия не ограничивают обязательные права потребителя, предусмотренные законом; если закон требует иной способ или объём возврата, применяется закон.</p>
+    <p><b>6. Блокировки и безопасность.</b> При нарушении правил, подозрительной активности, жалобах, угрозах безопасности или предоставлении недостоверных данных Сервис вправе временно ограничить функции аккаунта или заблокировать его на установленный срок либо бессрочно с указанием причины и возможностью обратиться в поддержку. Ограничение доступа не отменяет обязательства по уже заключённым сделкам и рассмотрение законных требований пользователя.</p>
+    <p><b>7. Сообщения и уведомления.</b> Сервис может отправлять сервисные SMS, уведомления и сообщения, связанные с входом, бронированием, изменениями поездки и безопасностью аккаунта. Рекламные сообщения направляются только при наличии отдельного согласия, если оно требуется законом.</p>
+    <p><b>8. Обращения и споры.</b> Пользователь может направить обращение Оператору по контактам, которые должны быть указаны выше. Споры разрешаются переговорами, в порядке досудебного урегулирования, когда он предусмотрен законом, и/или в суде в соответствии с законодательством Республики Казахстан.</p>
+    <p><b>9. Принятие условий.</b> Пользователь принимает условия активным проставлением отметки и нажатием кнопки согласия. Событие согласия фиксируется в аккаунте с версией документа и временем. Изменения условий публикуются с новой версией; при существенных изменениях согласие запрашивается повторно.</p>
+   </div>
+  </details>
+  <details id="legalPrivacy"><summary><b>Политика конфиденциальности и согласие на обработку данных</b></summary>
+   <div class="legal-copy">
+    <p><b>Оператор данных.</b> Реквизиты оператора должны быть заполнены в разделе 1 оферты до публичного запуска.</p>
+    <p><b>Какие данные обрабатываются.</b> Имя, номер телефона, идентификатор аккаунта, сведения о роли, поездках и бронированиях, выбранные места, адрес и время посадки, история операций Ali Coin, сообщения по поездкам, сведения об автомобиле и документы/фотографии, которые водитель загружает для проверки. Технические журналы могут содержать сведения, необходимые для безопасности и работы Сервиса.</p>
+    <p><b>Цели.</b> Регистрация и подтверждение номера; создание и исполнение бронирований; связь пассажира с водителем; проверка заявок водителей; учёт внутреннего баланса; поддержка, предотвращение злоупотреблений, обеспечение безопасности и исполнение требований закона.</p>
+    <p><b>Доступ и передача.</b> Контактные данные пассажира становятся доступны водителю в объёме, необходимом для исполнения оплаченного бронирования; данные водителя и сведения об автомобиле показываются пассажиру в объёме, необходимом для поездки. Документы водителя доступны уполномоченным администраторам для модерации и не предназначены для публичного просмотра. Технические поставщики инфраструктуры могут обрабатывать данные только в объёме, необходимом для предоставления хостинга, базы данных, аутентификации и хранения файлов, при наличии надлежащих договоров и правовых оснований.</p>
+    <p><b>Хранение и сроки.</b> Данные должны храниться только столько, сколько необходимо для заявленных целей и требований законодательства. На момент подготовки проекта база ALI DISPATCH размещена в инфраструктуре Supabase в регионе ap-south-1 (Индия). Законодательство Республики Казахстан предусматривает хранение персональных данных в базе на территории Казахстана. Поэтому до публичного запуска необходимо перенести базу и файлы с персональными данными в инфраструктуру на территории РК; одно согласие пользователя не заменяет это требование.</p>
+    <p><b>Права пользователя.</b> Пользователь вправе запросить сведения об обработке, потребовать исправления неточных данных, отозвать согласие в предусмотренном законом порядке и обратиться за защитой своих прав. Отзыв согласия не отменяет обработку, обязательную по закону, и не прекращает обязательства по уже совершённым операциям.</p>
+    <p><b>Согласие.</b> Пользователь подтверждает, что ознакомился с целями, составом данных, способами использования и правами субъекта персональных данных. Согласие не означает разрешения на публикацию документов водителя или передачу данных для рекламы.</p>
+   </div>
+  </details>
+  <div class="divider"></div>
+  <label style="display:flex;gap:9px;align-items:flex-start"><input id="legalTermsCheck" type="checkbox" style="margin-top:4px"><span>Принимаю условия оферты и пользовательского соглашения.</span></label>
+  <label style="display:flex;gap:9px;align-items:flex-start;margin-top:9px"><input id="legalPrivacyCheck" type="checkbox" style="margin-top:4px"><span>Согласен на обработку персональных данных в описанных целях.</span></label>
+  <button class="btn green" style="width:100%;margin-top:14px" onclick="acceptLegalDocuments()">Подтвердить согласие</button>
+ </div>
+</div>
+<style>.legal-copy{font-size:13px;line-height:1.6;color:var(--text)}.legal-copy p{margin:10px 0}.legal-copy b{color:var(--text)}</style>
 
 <!-- Модалка оформления брони -->
 <div id="bookingModal" class="hidden" style="position:fixed;inset:0;background:#080d14eb;backdrop-filter:blur(6px);z-index:20;overflow:auto;padding:24px;animation:fadeInBackdrop .18s ease">
@@ -1960,6 +2001,7 @@ function updateSeatOptions() {
 }
 
 async function addTrip() {
+  if(!(await ensureTermsAccepted()))return;
   if (!canDriverCreateTrip()) {
     toast('Публикация недоступна: дождитесь одобрения модерации');
     flashEl($('driverPublishLock'));
@@ -2009,7 +2051,8 @@ async function addTrip() {
 }
 
 // Бронирование// Бронирование
-function openBooking(id) {
+async function openBooking(id) {
+  if(!(await ensureTermsAccepted()))return;
   selectedTrip = db.trips.find(t => String(t.id) === String(id));
   selectedSeats = [];
   if (!selectedTrip) return;
@@ -2022,7 +2065,7 @@ function openBooking(id) {
       <p class="muted">${dateFmt(selectedTrip.date)} · ${esc(selectedTrip.time)} · ${esc(selectedTrip.car)}</p>
       <div class="row"><span>Цена поездки (+200 ₸)</span><b>${money(passengerPrice(selectedTrip))}</b></div>
       <div class="row"><span>К оплате за бронь сейчас</span><b style="color:var(--accent)">${money(BOOKING_PRICE)} / место</b></div>
-      <p class="tiny">Контакты водителя и электронный билет откроются после оплаты брони.</p>
+      <p class="tiny">Комиссия ALI DISPATCH: 500 Ali Coin за место. При добровольной отмене не позднее чем за 4 часа комиссия возвращается на Ali Coin. Тариф поездки оплачивается водителю напрямую.</p><p class="tiny">Контакты водителя и электронный билет откроются после оплаты брони.</p>
     </div>`;
   $('pickupTime').value = selectedTrip.time;
   $('pickup').value = '';
@@ -2149,14 +2192,14 @@ async function cancelBooking(id) {
   const found=findBooking(id);if(!found)return;const t=found.t,b=found.b;
   if(String(b.status).startsWith('Отменена'))return;
   const paid=b.status==='Оплачена';
-  const hoursLeft=(tripStartTimestamp(t)-Date.now())/3600000,refund=paid&&hoursLeft>=8;
-  const msg=paid?(refund?'Отменить билет? До поездки не менее 8 часов — комиссия вернётся на Ali Coin.':'Отменить билет? До поездки менее 8 часов — возврата не будет.'):'Отменить бронь?';
+  const hoursLeft=(tripStartTimestamp(t)-Date.now())/3600000,refund=paid&&hoursLeft>=4;
+  const msg=paid?(refund?'Отменить билет? До поездки не менее 4 часов — комиссия вернётся на Ali Coin.':'Отменить билет? До поездки менее 4 часов — обычный возврат комиссии не предусмотрен.'):'Отменить бронь?';
   showSiteConfirm('Отмена билета',msg,async()=>{
     if(t.remote){
       const {data,error}=await window.aliSupabase.rpc('cancel_my_booking',{p_booking_id:id});
       if(error){toast('Не удалось отменить билет: '+error.message);return;}
       await syncRemoteData();
-      toast(data?.refunded?'Билет отменён. Комиссия возвращена на общий счёт.':'Билет отменён без возврата комиссии.');
+      toast(data?.refunded?'Билет отменён. Комиссия возвращена на Ali Coin.':'Билет отменён без возврата комиссии.');
       return;
     }
     b.status=refund?'Отменена (возврат)':'Отменена (без возврата)';
@@ -3951,10 +3994,37 @@ function aliE164Phone(phone10) {
   return '+7' + aliDigits(phone10).slice(-10);
 }
 
+
+const ALI_TERMS_VERSION='2026-12-25-v1';
+function openLegalDocument(section='offer'){
+ $('legalModal').classList.remove('hidden');
+ if(section==='privacy'){$('legalPrivacy').open=true;$('legalOffer').open=false;}
+ else {$('legalOffer').open=true;}
+}
+function closeLegalDocument(){$('legalModal').classList.add('hidden');}
+async function acceptLegalDocuments(){
+ if(!$('legalTermsCheck').checked||!$('legalPrivacyCheck').checked){toast('Нужно принять оба документа');return;}
+ const {data,error}=await window.aliSupabase.rpc('accept_current_ali_terms');
+ if(error){toast('Не удалось сохранить согласие: '+error.message);return;}
+ $('legalModal').classList.add('hidden');toast('Согласие сохранено.');
+ if($('profileTermsCheck'))$('profileTermsCheck').checked=true;
+ if($('profilePrivacyCheck'))$('profilePrivacyCheck').checked=true;
+}
+async function ensureTermsAccepted(){
+ const {data:userData,error:userError}=await window.aliSupabase.auth.getUser();
+ if(userError||!userData?.user){toast('Сначала войдите по SMS');return false;}
+ const {data,error}=await window.aliSupabase.from('user_consents').select('consent_type').eq('user_id',userData.user.id).eq('document_version',ALI_TERMS_VERSION);
+ if(error){toast('Не удалось проверить согласия: '+error.message);return false;}
+ const types=new Set((data||[]).map(x=>x.consent_type));
+ if(types.has('service_terms')&&types.has('privacy_consent'))return true;
+ openLegalDocument();return false;
+}
+
 async function sendSMSCode() {
   const name = $('profileName').value.trim();
   const phone = aliDigits($('profilePhone').value).slice(-10);
 
+  if (!$('profileTermsCheck')?.checked || !$('profilePrivacyCheck')?.checked) { toast('Для продолжения примите оферту и согласие на обработку данных'); return; }
   if (!name || phone.length !== 10 || !isValidPhone10(phone)) {
     toast('Сначала укажите имя и корректный номер телефона');
     return;
@@ -4007,6 +4077,7 @@ async function saveProfile() {
   const phone = aliDigits($('profilePhone').value).slice(-10);
   const token = aliDigits($('waCodeInput')?.value || '');
 
+  if (!$('profileTermsCheck')?.checked || !$('profilePrivacyCheck')?.checked) { toast('Для продолжения примите оферту и согласие на обработку данных'); return; }
   if (!name || phone.length !== 10 || !isValidPhone10(phone)) {
     toast('Укажите имя и корректный номер телефона');
     return;
@@ -4029,6 +4100,8 @@ async function saveProfile() {
     // Смена роли без SMS разрешена только при действующей Supabase-сессии
     // именно этого номера. Введённые цифры в этом режиме не являются кодом.
     if (currentPhone && currentPhone === phone) {
+      const {error:consentError}=await window.aliSupabase.rpc('accept_current_ali_terms');
+      if(consentError)throw consentError;
       $('waCodeInput').value = '';
       aliSmsRequestPhone = '';
       _aliSaveLocalProfile();
@@ -4069,6 +4142,8 @@ async function saveProfile() {
       throw new Error('Supabase не подтвердил введённый номер телефона');
     }
 
+    const {error:consentError}=await window.aliSupabase.rpc('accept_current_ali_terms');
+    if(consentError)throw consentError;
     _aliSaveLocalProfile();
     aliSmsRequestPhone = '';
     $('waCodeInput').value = '';
