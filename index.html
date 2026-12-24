@@ -108,7 +108,7 @@ h3{font-size:18px;margin:0 0 10px}
 .stat span{color:var(--muted);font-size:12px}
 
 .section{display:none}
-.section.active{display:block;animation:fadeSlideUp .26s var(--ease)}
+.section.active{display:block}
 
 .grid{display:grid;grid-template-columns:1.15fr .85fr;gap:18px;align-items:start}
 .two{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
@@ -1503,12 +1503,11 @@ function switchTab(tab) {
   const sec = $(tab);
   if (sec) {
     sec.classList.add('active');
-    void sec.offsetWidth;
   }
   document.querySelectorAll('.navbtn').forEach(x => {
     const isMatch = x.dataset.tab === tab;
     x.classList.toggle('active', isMatch);
-    if (isMatch) flashEl(x);
+
   });
   if (tab === 'admin') renderAdmin();
   if (tab === 'search') renderTrips();
@@ -1627,13 +1626,13 @@ async function submitVerification() {
   const prevIdx = db.verifications.findIndex(v => String(v.phone || '').replace(/\\D+/g, '').slice(-10) === phone);
   const prev = prevIdx >= 0 ? db.verifications[prevIdx] : null;
   const uploads = {
-    driverPhoto: verifUploads.driverPhoto || (prev && prev.driverPhoto) || '',
-    license: verifUploads.license || (prev && prev.licensePhoto) || '',
-    tech: verifUploads.tech || (prev && prev.techPhoto) || '',
-    carFront: verifUploads.carFront || (prev && prev.carFront) || '',
-    carBack: verifUploads.carBack || (prev && prev.carBack) || '',
-    carLeft: verifUploads.carLeft || (prev && prev.carLeft) || '',
-    carRight: verifUploads.carRight || (prev && prev.carRight) || ''
+    driverPhoto: verifUploads.driverPhoto || (prev && (prev.driverPhoto || prev.documents?.driverPhoto)) || '',
+    license: verifUploads.license || (prev && (prev.licensePhoto || prev.documents?.license)) || '',
+    tech: verifUploads.tech || (prev && (prev.techPhoto || prev.documents?.tech)) || '',
+    carFront: verifUploads.carFront || (prev && (prev.carFront || prev.documents?.carFront)) || '',
+    carBack: verifUploads.carBack || (prev && (prev.carBack || prev.documents?.carBack)) || '',
+    carLeft: verifUploads.carLeft || (prev && (prev.carLeft || prev.documents?.carLeft)) || '',
+    carRight: verifUploads.carRight || (prev && (prev.carRight || prev.documents?.carRight)) || ''
   };
   if (kinds.some(k => !uploads[k])) { toast('Загрузите фото водителя, права, техпаспорт и 4 фото автомобиля'); return; }
 
@@ -1644,6 +1643,10 @@ async function submitVerification() {
     const { data: authData, error: authError } = await client.auth.getUser();
     if (authError || !authData?.user) throw new Error(authError?.message || 'Сначала войдите по SMS');
     const user = authData.user;
+    const { data: activeTrips, error: activeTripsError } = await client.from('trips')
+      .select('id,status').eq('driver_id', user.id).in('status', ['scheduled','started']).limit(1);
+    if (activeTripsError) throw activeTripsError;
+    if (activeTrips?.length) throw new Error('Нельзя отправить заявку на модерацию, пока у вас есть активная поездка. Сначала завершите или отмените её.');
     const authPhone = String(user.phone || '').replace(/\\D+/g, '').slice(-10);
     if (authPhone !== String(phone).replace(/\\D+/g, '').slice(-10)) {
       throw new Error('Телефон заявки должен совпадать с подтверждённым номером аккаунта');
@@ -4341,6 +4344,8 @@ async function syncRemoteData(){
   if(authError||!authData?.user)return false;
   const user=authData.user, phone=String(user.phone||'').replace(/\D+/g,'').slice(-10);
   window.aliCurrentUserId=user.id;
+  const renderStateBefore = JSON.stringify({trips:db.trips||[],verifications:db.verifications||[],wallet:db.wallets?.[phone]??null,
+    walletLedger:db.walletLedger||[],reviews:db.reviews||[],notifications:db.notifications||[],chats:db.chats||[]});
   const [feedRes,seatRes,bookingRes,walletRes,ledgerRes,privateRes,notificationsRes,chatsRes,applicationRes,reviewsRes]=await Promise.all([
     sb.from('trip_public_feed').select('*').order('departure_at',{ascending:true}),
     sb.from('trip_seat_occupancy').select('trip_id,seat_number,status'),
@@ -4363,8 +4368,10 @@ async function syncRemoteData(){
   if(applicationRes.data?.application){
     const a=applicationRes.data.application;
     const localStatus=applicationRes.data.status==='approved'?'Одобрено':applicationRes.data.status==='rejected'?'Отклонено':'На модерации';
-    const synced={id:'REMOTE-'+user.id,...a,licensePhoto:a.documents?.license||'',techPhoto:a.documents?.tech||'',
+    const synced={id:'REMOTE-'+user.id,...a,driverPhoto:a.documents?.driverPhoto||'',
+      licensePhoto:a.documents?.license||'',techPhoto:a.documents?.tech||'',
       carFront:a.documents?.carFront||'',carBack:a.documents?.carBack||'',carLeft:a.documents?.carLeft||'',carRight:a.documents?.carRight||'',
+      documentNames:a.documentNames||{},
       status:localStatus,canCreateTrip:applicationRes.data.status==='approved',blocked:false,updatedAt:applicationRes.data.updated_at};
     const idx=db.verifications.findIndex(v=>String(v.phone||'').replace(/\D+/g,'').slice(-10)===phone);
     if(idx>=0)db.verifications[idx]=synced;else db.verifications.unshift(synced);
@@ -4447,9 +4454,14 @@ async function syncRemoteData(){
   }));
   const remoteBookingIds=new Set(remoteChats.map(x=>String(x.bookingId)));
   db.chats=[...remoteChats,...localChats.filter(x=>!remoteBookingIds.has(String(x.bookingId)))];
-  save();
-  renderTrips();renderDriver();renderMyTickets();updateNavWalletBalance();renderNotifBadge();renderChatBadge();if($('notifModal')&&!$('notifModal').classList.contains('hidden'))renderNotifList();
-  if($('walletModal')&&!$('walletModal').classList.contains('hidden'))renderWalletModal();
+  const renderStateAfter = JSON.stringify({trips:db.trips||[],verifications:db.verifications||[],wallet:db.wallets?.[phone]??null,
+    walletLedger:db.walletLedger||[],reviews:db.reviews||[],notifications:db.notifications||[],chats:db.chats||[]});
+  if (renderStateAfter !== renderStateBefore) {
+    save();
+    renderTrips();renderDriver();renderMyTickets();updateNavWalletBalance();renderNotifBadge();renderChatBadge();
+    if($('notifModal')&&!$('notifModal').classList.contains('hidden'))renderNotifList();
+    if($('walletModal')&&!$('walletModal').classList.contains('hidden'))renderWalletModal();
+  }
   return true;
 }
 
@@ -4479,7 +4491,9 @@ async function syncRemoteData(){
         const localStatus = remoteApplication.status === 'approved' ? 'Одобрено' : remoteApplication.status === 'rejected' ? 'Отклонено' : 'На модерации';
         const synced = {
           id: 'REMOTE-' + data.session.user.id, ...a,
+          driverPhoto: a.documents?.driverPhoto || '',
           licensePhoto: a.documents?.license || '', techPhoto: a.documents?.tech || '',
+          documentNames: a.documentNames || {},
           carFront: a.documents?.carFront || '', carBack: a.documents?.carBack || '',
           carLeft: a.documents?.carLeft || '', carRight: a.documents?.carRight || '',
           status: localStatus, canCreateTrip: remoteApplication.status === 'approved',
