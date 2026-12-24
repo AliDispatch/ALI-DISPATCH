@@ -409,7 +409,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 .wallet-transactions-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:12px;background:var(--panel);border:1px solid var(--line)}
 .chat-dialog-head{display:flex;flex-direction:column;gap:3px;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:10px}
 
-</style>
+\n.submit-spinner{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:9px;animation:submitSpin .7s linear infinite}@keyframes submitSpin{to{transform:rotate(360deg)}}\n</style>
 </head>
 <body>
 <header><div class="wrap top">
@@ -1563,7 +1563,18 @@ function canDriverCreateTrip() {
   return !!(v && !v.blocked && v.status === 'Одобрено' && v.canCreateTrip !== false);
 }
 
-async function submitVerification() {
+async async function submitVerification() {
+  const btn = $('submitVerifBtn');
+  if (btn && btn.dataset.busy === '1') return;
+  const originalLabel = btn ? btn.innerHTML : 'Отправить на модерацию';
+  const setBusy = (busy, label) => {
+    if (!btn) return;
+    btn.disabled = !!busy;
+    btn.dataset.busy = busy ? '1' : '0';
+    btn.innerHTML = busy
+      ? '<span class="submit-spinner" aria-hidden="true"></span><span>' + esc(label || 'Отправляем на модерацию…') + '</span>'
+      : originalLabel;
+  };
   const prof = getActiveProfile();
   const name = $('vName').value.trim() || $('dname').value.trim() || (prof && prof.name) || '';
   const phone = $('vPhone').value.trim() || $('dphone').value.trim() || (prof && prof.phone) || '';
@@ -1576,7 +1587,7 @@ async function submitVerification() {
   if (!isValidDocNumber(licenseNum) || !isValidDocNumber(techNum)) { toast('Укажите номер прав и техпаспорта'); return; }
 
   const kinds = ['driverPhoto','license','tech','carFront','carBack','carLeft','carRight'];
-  const prevIdx = db.verifications.findIndex(v => String(v.phone || '').replace(/\D+/g, '').slice(-10) === phone);
+  const prevIdx = db.verifications.findIndex(v => String(v.phone || '').replace(/\\D+/g, '').slice(-10) === phone);
   const prev = prevIdx >= 0 ? db.verifications[prevIdx] : null;
   const uploads = {
     driverPhoto: verifUploads.driverPhoto || (prev && prev.driverPhoto) || '',
@@ -1591,28 +1602,34 @@ async function submitVerification() {
 
   const client = window.aliSupabase;
   if (!client) { toast('Нет соединения с сервером. Обновите страницу.'); return; }
-  const { data: authData, error: authError } = await client.auth.getUser();
-  if (authError || !authData?.user) { toast('Сначала войдите по SMS'); return; }
-  const user = authData.user;
-  const authPhone = String(user.phone || '').replace(/\D+/g, '').slice(-10);
-  if (authPhone !== String(phone).replace(/\D+/g, '').slice(-10)) {
-    toast('Телефон заявки должен совпадать с подтверждённым номером аккаунта'); return;
-  }
-
-  const documentPaths = {};
+  setBusy(true, 'Проверяем данные…');
   try {
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError || !authData?.user) throw new Error(authError?.message || 'Сначала войдите по SMS');
+    const user = authData.user;
+    const authPhone = String(user.phone || '').replace(/\\D+/g, '').slice(-10);
+    if (authPhone !== String(phone).replace(/\\D+/g, '').slice(-10)) {
+      throw new Error('Телефон заявки должен совпадать с подтверждённым номером аккаунта');
+    }
+
+    const documentPaths = {};
+    let completed = 0;
     for (const kind of kinds) {
+      setBusy(true, 'Загружаем документы ' + (completed + 1) + ' из ' + kinds.length + '…');
       const dataUrl = uploads[kind];
       if (!String(dataUrl).startsWith('data:')) {
         documentPaths[kind] = dataUrl;
-        continue;
+      } else {
+        const blob = await (await fetch(dataUrl)).blob();
+        const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+        const path = user.id + '/' + Date.now() + '-' + kind + '-' + Math.random().toString(36).slice(2,7) + '.' + ext;
+        const { error } = await client.storage.from('driver-documents').upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+        if (error) throw error;
+        documentPaths[kind] = path;
       }
-      const blob = await (await fetch(dataUrl)).blob();
-      const path = user.id + '/' + Date.now() + '-' + kind + '.jpg';
-      const { error } = await client.storage.from('driver-documents').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
-      if (error) throw error;
-      documentPaths[kind] = path;
+      completed++;
     }
+    setBusy(true, 'Сохраняем заявку…');
     const application = {
       name, phone, car, plate, licenseNum, techNum,
       documents: documentPaths,
@@ -1645,10 +1662,12 @@ async function submitVerification() {
     $('dname').value = name; $('dphone').value = phone; $('car').value = car; $('plate').value = plate;
     refreshAllViews($('driverTrips'));
     flashEl($('driverVerifPanel'));
-    toast('Заявка отправлена на сервер. Она появится в админке с любого устройства.');
+    toast('Заявка успешно отправлена на модерацию');
   } catch (error) {
     console.error('Driver application upload failed:', error);
-    toast('Не удалось отправить заявку на сервер: ' + (error.message || 'ошибка загрузки'));
+    toast('Не удалось отправить заявку: ' + (error.message || 'ошибка загрузки'));
+  } finally {
+    setBusy(false);
   }
 }
 
@@ -1807,8 +1826,8 @@ function syncDriverVerificationUI() {
     submittedCard.classList.add('hidden');
     $('vName').value = v.name || '';
     $('vPhone').value = v.phone || '';
-    $('vCar').value = v.car || '';
-    $('vPlate').value = v.plate || '';
+    if (document.activeElement !== $('vCar')) $('vCar').value = v.car || '';
+    if (document.activeElement !== $('vPlate')) $('vPlate').value = v.plate || '';
     $('vLicense').value = v.licenseNum || '';
     if(v.driverPhoto){verifUploads.driverPhoto=v.driverPhoto;const pv=$('vDriverPhotoPreview');if(pv)pv.innerHTML=`<img class="doc-thumb" src="${v.driverPhoto}" alt="Фото водителя">`;}
     $('vTech').value = v.techNum || '';
