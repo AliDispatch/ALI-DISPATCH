@@ -1623,7 +1623,7 @@ async function submitVerification() {
   if (!isValidDocNumber(licenseNum) || !isValidDocNumber(techNum)) { toast('Укажите номер прав и техпаспорта'); return; }
 
   const kinds = ['driverPhoto','license','tech','carFront','carBack','carLeft','carRight'];
-  const prevIdx = db.verifications.findIndex(v => String(v.phone || '').replace(/\\D+/g, '').slice(-10) === phone);
+  const prevIdx = db.verifications.findIndex(v => String(v.phone || '').replace(/\D+/g, '').slice(-10) === phone);
   const prev = prevIdx >= 0 ? db.verifications[prevIdx] : null;
   const uploads = {
     driverPhoto: verifUploads.driverPhoto || (prev && (prev.driverPhoto || prev.documents?.driverPhoto)) || '',
@@ -1647,8 +1647,8 @@ async function submitVerification() {
       .select('id,status').eq('driver_id', user.id).in('status', ['scheduled','started']).limit(1);
     if (activeTripsError) throw activeTripsError;
     if (activeTrips?.length) throw new Error('Нельзя отправить заявку на модерацию, пока у вас есть активная поездка. Сначала завершите или отмените её.');
-    const authPhone = String(user.phone || '').replace(/\\D+/g, '').slice(-10);
-    if (authPhone !== String(phone).replace(/\\D+/g, '').slice(-10)) {
+    const authPhone = String(user.phone || '').replace(/\D+/g, '').slice(-10);
+    if (authPhone !== String(phone).replace(/\D+/g, '').slice(-10)) {
       throw new Error('Телефон заявки должен совпадать с подтверждённым номером аккаунта');
     }
 
@@ -1696,7 +1696,7 @@ async function submitVerification() {
       carFront: documentPaths.carFront, carBack: documentPaths.carBack, carLeft: documentPaths.carLeft, carRight: documentPaths.carRight,
       status: 'На модерации', canCreateTrip: false, blocked: false, updatedAt: new Date().toISOString()
     };
-    if (prevIdx >= 0) db.verifications[prevIdx] = item; else db.verifications.unshift(item);
+    db.verifications = [item, ...(db.verifications || []).filter(v => String(v.phone || '').replace(/\D+/g, '').slice(-10) !== String(phone).replace(/\D+/g, '').slice(-10))];
     save();
     forceShowVerifForm = false;
     $('dname').value = name; $('dphone').value = phone; $('car').value = car; $('plate').value = plate;
@@ -4373,8 +4373,7 @@ async function syncRemoteData(){
       carFront:a.documents?.carFront||'',carBack:a.documents?.carBack||'',carLeft:a.documents?.carLeft||'',carRight:a.documents?.carRight||'',
       documentNames:a.documentNames||{},
       status:localStatus,canCreateTrip:applicationRes.data.status==='approved',blocked:false,updatedAt:applicationRes.data.updated_at};
-    const idx=db.verifications.findIndex(v=>String(v.phone||'').replace(/\D+/g,'').slice(-10)===phone);
-    if(idx>=0)db.verifications[idx]=synced;else db.verifications.unshift(synced);
+    db.verifications=[synced,...(db.verifications||[]).filter(v=>String(v.phone||'').replace(/\D+/g,'').slice(-10)!==phone)];
     const active=getActiveProfile();
     if(active?.role==='driver'){
       if($('dname'))$('dname').value=a.name||active.name||'';
@@ -4499,8 +4498,7 @@ async function syncRemoteData(){
           status: localStatus, canCreateTrip: remoteApplication.status === 'approved',
           blocked: false, updatedAt: remoteApplication.updated_at
         };
-        const idx = db.verifications.findIndex(v => String(v.phone || '').replace(/\D+/g, '').slice(-10) === authPhone);
-        if (idx >= 0) db.verifications[idx] = synced; else db.verifications.unshift(synced);
+        db.verifications = [synced, ...(db.verifications || []).filter(v => String(v.phone || '').replace(/\D+/g, '').slice(-10) !== authPhone)];
         save();
         if (localProfile.role === 'driver') {
           $('dname').value = a.name || localProfile.name || '';
