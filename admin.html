@@ -93,7 +93,7 @@ async function loadApplications(){
  for(const row of data){
   const a=row.application||{}, docs=a.documents||{}, names=a.documentNames||{};
   const links=[];
-  for(const [key,label] of [['license','Водительские права'],['tech','Техпаспорт'],['carFront','Авто спереди'],['carBack','Авто сзади'],['carLeft','Авто слева'],['carRight','Авто справа']]){
+  for(const [key,label] of [['driverPhoto','Фото водителя'],['license','Водительские права'],['tech','Техпаспорт'],['carFront','Авто спереди'],['carBack','Авто сзади'],['carLeft','Авто слева'],['carRight','Авто справа']]){
    if(!docs[key])continue;
    const {data:signed,error:signedError}=await sb.storage.from('driver-documents').createSignedUrl(docs[key],3600);
    if(!signedError&&signed?.signedUrl)links.push('<a href="'+esc(signed.signedUrl)+'" target="_blank" rel="noopener"><img src="'+esc(signed.signedUrl)+'" alt="'+label+'">'+label+'<div class="muted">'+esc(names[key]||'Фото')+'</div></a>');
