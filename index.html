@@ -1429,6 +1429,10 @@ function saveProfileLocally() {
   if (!$('walletModal').classList.contains('hidden')) renderWalletModal();
   applyRoleUI(selectedRole);
   $('profileGate').classList.add('hidden');
+  if(window.aliSupabase?.auth&&typeof syncRemoteData==='function'){
+    syncRemoteData().catch(e=>console.warn('Initial cross-device sync:',e.message));
+    if(!window.aliSyncTimer){window.addEventListener('focus',()=>syncRemoteData().catch(e=>console.warn('Sync:',e.message)));window.aliSyncTimer=setInterval(()=>{if(!document.hidden)syncRemoteData().catch(e=>console.warn('Sync:',e.message));},20000);}
+  }
   if (selectedRole === 'driver') {
     $('dname').value = name;
     $('dphone').value = phone;
@@ -4317,8 +4321,7 @@ async function syncRemoteData(){
     }
     if(authPhone && localProfile && String(localProfile.phone||'').replace(/\D+/g,'').slice(-10)===authPhone){
       await syncRemoteData();
-      window.addEventListener('focus',()=>syncRemoteData().catch(e=>console.warn('Sync:',e.message)));
-      setInterval(()=>{if(!document.hidden)syncRemoteData().catch(e=>console.warn('Sync:',e.message));},20000);
+      if(!window.aliSyncTimer){window.addEventListener('focus',()=>syncRemoteData().catch(e=>console.warn('Sync:',e.message)));window.aliSyncTimer=setInterval(()=>{if(!document.hidden)syncRemoteData().catch(e=>console.warn('Sync:',e.message));},20000);}
     }
   } catch (error) {
     console.error('ALI DISPATCH session check failed:', error?.message || 'unknown');
