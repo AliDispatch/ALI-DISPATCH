@@ -140,6 +140,7 @@ async function init(){
    .subscribe();
  }
  if(!window.adminApplicationsRefreshTimer){window.adminApplicationsRefreshTimer=setInterval(()=>{loadApplications(false);if(adminTab==='users')loadUsers(false);},15000);}
+ if(!window.adminBanCountdownTimer){window.adminBanCountdownTimer=setInterval(updateBanCountdowns,1000);}
 }
 
 async function loadDashboard(){
@@ -158,6 +159,14 @@ async function setUserBlock(userId,blocked){
  msg(blocked?'Пользователь заблокирован.':'Блокировка снята.');await loadDashboard();
 }
 
+function updateBanCountdowns(){
+ document.querySelectorAll('[data-ban-until]').forEach(el=>{
+  const ms=Date.parse(el.dataset.banUntil)-Date.now();
+  if(!Number.isFinite(ms)||ms<=0){el.textContent='срок истёк';return;}
+  const total=Math.floor(ms/1000),d=Math.floor(total/86400),h=Math.floor(total%86400/3600),m=Math.floor(total%3600/60),s=total%60;
+  el.textContent=(d?d+' д ':'')+[h,m,s].map(x=>String(x).padStart(2,'0')).join(':');
+ });
+}
 async function loadUsers(force=false){
  const box=$('usersListAdmin');if(!box)return;
  if(force)box.innerHTML='<div class="loading-line"></div><div class="muted">Обновляем список…</div>';
@@ -177,10 +186,11 @@ function renderUsers(){
  $('usersListAdmin').innerHTML=rows.length?rows.map(u=>{
   const role=(u.roles||[]).join(', ')||'пользователь';
   const blockedText=u.is_blocked?(u.blocked_until?'До '+new Date(u.blocked_until).toLocaleString('ru-RU'):'Бессрочно'):'Активен';
+  const timerHtml=u.is_blocked&&u.blocked_until?'<div class="muted">Автоматическая разблокировка через <b data-ban-until="'+esc(u.blocked_until)+'">—</b></div>':'';
   const button=u.is_blocked?'<button class="green" onclick="setUserBlockDuration(&quot;'+u.id+'&quot;,false)">Разблокировать</button>':'<button class="red" onclick="setUserBlockDuration(&quot;'+u.id+'&quot;,true)">Заблокировать</button>';
   return '<article class="income-driver"><div class="top"><div><b>'+esc(u.full_name||'Без имени')+'</b><div class="muted">'+esc(u.phone||'Телефон не указан')+' · '+esc(role)+'</div><div class="muted">Регистрация: '+(u.created_at?new Date(u.created_at).toLocaleString('ru-RU'):'—')+' · Активность: '+(u.last_activity?new Date(u.last_activity).toLocaleString('ru-RU'):'—')+'</div></div><span class="status '+(u.is_blocked?'rejected':'approved')+'">'+esc(blockedText)+'</span></div>'+
   '<div class="income-summary"><div class="income-card"><span class="muted">Ali Coin</span><b>'+Number(u.wallet_balance||0).toLocaleString('ru-RU')+' ₸</b></div><div class="income-card"><span class="muted">Бронирований</span><b>'+Number(u.booking_count||0)+'</b><small>'+Number(u.paid_booking_count||0)+' оплачено</small></div><div class="income-card"><span class="muted">Рейсов водителя</span><b>'+Number(u.driver_trip_count||0)+'</b><small>'+Number(u.active_trip_count||0)+' активных</small></div></div>'+
-  (u.block_reason?'<div class="muted">Причина блокировки: '+esc(u.block_reason)+'</div>':'')+
+  (u.block_reason?'<div class="muted">Причина блокировки: '+esc(u.block_reason)+'</div>':'')+timerHtml+
   '<div class="income-toolbar"><select id="banDuration-'+u.id+'"><option value="1">1 час</option><option value="6">6 часов</option><option value="24" selected>24 часа</option><option value="72">3 дня</option><option value="168">7 дней</option><option value="720">30 дней</option><option value="permanent">Бессрочно</option></select><input id="banReason-'+u.id+'" placeholder="Причина блокировки" value="'+(u.is_blocked?esc(u.block_reason||''):'')+'">'+button+'</div></article>';
  }).join(''):'<div class="muted">Пользователей не найдено.</div>';
 }
