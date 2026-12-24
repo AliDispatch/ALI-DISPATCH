@@ -1109,7 +1109,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
   <div class="row" style="margin-bottom:10px"><div><div class="eyebrow">ALI DISPATCH · WALLET</div><h2 style="margin:2px 0 0">Мой счёт</h2></div><button class="btn small" type="button" onclick="closeWalletModal()">Закрыть</button></div>
   <div class="wallet-card"><div class="tiny" id="walletOwnerLabel">Текущий профиль</div><div class="wallet-balance" id="walletBalanceBig">0 ₸</div>
    <div class="actions" style="margin-top:10px"><button class="btn small" type="button" onclick="walletRequestRefund()">Запрос возврата</button></div>
-   <div class="field" style="margin-top:14px"><label for="aliTopupAmount">Сумма пополнения, ₸ (от 1 000 до 100 000)</label><input id="aliTopupAmount" type="number" inputmode="numeric" min="1000" max="100000" step="100" value="1000" placeholder="Например, 2000"></div>
+   <div class="field" style="margin-top:14px"><label for="aliTopupAmount">Сумма пополнения, ₸ (от 500 до 100 000)</label><input id="aliTopupAmount" type="number" inputmode="numeric" min="500" max="100000" step="100" value="500" placeholder="Например, 2000"></div>
    <button id="aliTopupButton" class="btn primary" style="width:100%" type="button" onclick="createAliCoinTopup()">Пополнить через Kaspi</button>
    <div id="aliTopupStatus" class="notice hidden" style="margin-top:10px"></div>
    <div class="tiny" style="margin-top:8px">После успешной оплаты Ali Coin автоматически поступит на этот счёт.</div>
@@ -3281,8 +3281,8 @@ async function createAliCoinTopup() {
   const amount = Number($('aliTopupAmount')?.value);
   const button = $('aliTopupButton');
   const status = $('aliTopupStatus');
-  if (!Number.isSafeInteger(amount) || amount < 1000 || amount > 100000) {
-    toast('Введите сумму от 1 000 до 100 000 ₸'); return;
+  if (!Number.isSafeInteger(amount) || amount < 500 || amount > 100000) {
+    toast('Введите сумму от 500 до 100 000 ₸'); return;
   }
   if (!window.aliSupabase?.auth) { toast('Сначала войдите в аккаунт'); return; }
   button.disabled = true;
