@@ -74,7 +74,9 @@ async function review(userId,status){
  if(error){msg('Не удалось изменить статус: '+error.message);return}
  msg('Статус заявки обновлён в общей базе.');await loadApplications();
 }
-$('walletCredit').onclick=adjustWallet;\nasync function adjustWallet(){const phone=$('walletPhone').value.replace(/\\D+/g,'').slice(-10),amount=Number($('walletAmount').value),comment=$('walletComment').value.trim();if(phone.length!==10||!Number.isSafeInteger(amount)||amount<=0){$('walletResult').textContent='Проверь телефон и сумму.';return;}$('walletCredit').disabled=true;const {data,error}=await sb.rpc('admin_adjust_wallet',{p_phone:phone,p_amount:amount,p_comment:comment||'Тестовое пополнение'});$('walletCredit').disabled=false;if(error){$('walletResult').textContent='Ошибка: '+error.message;return;}$('walletResult').textContent='Зачислено '+amount.toLocaleString('ru-RU')+' ₸. Новый баланс: '+Number(data).toLocaleString('ru-RU')+' ₸.';}\n$('reload').onclick=loadApplications;
+$('walletCredit').onclick=adjustWallet;
+async function adjustWallet(){const phone=$('walletPhone').value.replace(/\D+/g,'').slice(-10),amount=Number($('walletAmount').value),comment=$('walletComment').value.trim();if(phone.length!==10||!Number.isSafeInteger(amount)||amount<=0){$('walletResult').textContent='Проверь телефон и сумму.';return;}$('walletCredit').disabled=true;const {data,error}=await sb.rpc('admin_adjust_wallet',{p_phone:phone,p_amount:amount,p_comment:comment||'Тестовое пополнение'});$('walletCredit').disabled=false;if(error){$('walletResult').textContent='Ошибка: '+error.message;return;}$('walletResult').textContent='Зачислено '+amount.toLocaleString('ru-RU')+' ₸. Новый баланс: '+Number(data).toLocaleString('ru-RU')+' ₸.';}
+$('reload').onclick=loadApplications;
 $('logout').onclick=async()=>{await sb.auth.signOut();location.href='./index.html'};
 init();
 </script>
