@@ -22,6 +22,26 @@ button.green{background:#176a4c}button.red{background:#71343b}button:disabled{op
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 #message{padding:12px;border-radius:10px;background:#1b2b3c;margin:14px 0}details.panel summary{cursor:pointer;font-weight:800;font-size:17px} .stat{background:#101923;border:1px solid var(--line);padding:13px;border-radius:10px}.stat b{display:block;font-size:24px;margin-top:4px}
 @media(max-width:600px){.wrap{padding:12px}.panel{padding:12px}}
+
+.driver-group{border-top:1px solid var(--line);padding:12px 0}
+.driver-group summary{cursor:pointer;font-weight:800;font-size:16px;display:flex;justify-content:space-between;gap:12px;list-style:none}
+.driver-group summary::-webkit-details-marker{display:none}
+.driver-group summary:after{content:'＋';color:var(--muted)}
+.driver-group[open] summary:after{content:'－'}
+.driver-search{width:100%;box-sizing:border-box;margin:12px 0;padding:12px;border-radius:10px;border:1px solid var(--line);background:#101923;color:var(--text);font:inherit}
+.driver-list{display:grid;gap:10px;margin-top:8px}
+.driver-card{background:#101923;border:1px solid var(--line);border-radius:12px;padding:13px}
+.driver-card h3{margin:0;font-size:17px}
+.driver-docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:9px;margin-top:12px}
+.driver-doc{display:block;min-width:0;background:#0b121b;border:1px solid var(--line);border-radius:9px;padding:7px;color:var(--text);text-decoration:none;cursor:zoom-in}
+.driver-doc img{width:100%;height:120px;object-fit:cover;border-radius:6px;display:block;background:#182536}
+.driver-doc b{display:block;font-size:12px;margin-top:6px}
+.driver-doc small{display:block;color:var(--muted);overflow-wrap:anywhere}
+.photo-viewer{display:none;position:fixed;z-index:9999;inset:0;background:rgba(0,0,0,.92);align-items:center;justify-content:center;padding:24px}
+.photo-viewer.open{display:flex}
+.photo-viewer img{max-width:min(96vw,1100px);max-height:88vh;object-fit:contain}
+.photo-close{position:absolute;top:14px;right:14px}
+@media(max-width:600px){.driver-docs{grid-template-columns:repeat(2,minmax(0,1fr))}.driver-doc img{height:145px}}
 </style>
 </head>
 <body>
@@ -30,7 +50,22 @@ button.green{background:#176a4c}button.red{background:#71343b}button:disabled{op
 <section class="panel" id="dashboardPanel" style="display:none"><div class="top"><h2 style="font-size:18px;margin:0">Обзор платформы</h2><button onclick="loadDashboard()">Обновить обзор</button></div><div id="stats" class="grid" style="margin-top:12px"></div><h3>Последние пользователи</h3><div id="usersList"></div></section>
 <details class="panel" id="bookingsPanel" style="display:none"><summary>Последние билеты и бронирования</summary><div id="adminBookings" style="margin-top:12px"></div></details>
 <details class="panel" id="financePanel" style="display:none"><summary>Финансовые операции Ali Coin</summary><div id="adminFinance" style="margin-top:12px"></div></details>
-<details class="panel" id="auditPanel" style="display:none"><summary>Журнал действий администратора</summary><div id="adminAudit" style="margin-top:12px"></div></details><div class="top"><h2 style="font-size:18px">Заявки водителей</h2><span id="count" class="muted"></span></div><div id="applications"></div><section class="panel" id="walletTools" style="display:none"><h2 style="font-size:18px;margin-top:0">Тестовый внутренний счёт</h2><p class="muted">Только для тестирования. Это не приём реальных денег и не интеграция Kaspi.</p><div class="grid"><label class="field">Телефон пользователя<input id="walletPhone" inputmode="numeric" placeholder="7712345678" style="display:block;width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);background:#101923;color:var(--text)"></label><label class="field">Сумма, ₸<input id="walletAmount" type="number" min="1" value="1000" style="display:block;width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);background:#101923;color:var(--text)"></label><label class="field">Комментарий<input id="walletComment" value="Тестовое пополнение" style="display:block;width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);background:#101923;color:var(--text)"></label></div><div class="actions"><button class="green" id="walletCredit">Зачислить тестовые монеты</button></div><div id="walletResult" class="muted" style="margin-top:10px"></div></section></main>
+<details class="panel" id="auditPanel" style="display:none"><summary>Журнал действий администратора</summary><div id="adminAudit" style="margin-top:12px"></div></details><section class="panel" id="driversPanel">
+ <div class="top"><h2 style="font-size:18px;margin:0">Водители</h2><span id="count" class="muted"></span></div>
+ <details class="driver-group" open><summary>Заявки на модерацию <span id="pendingCount" class="muted"></span></summary>
+  <input id="pendingSearch" class="driver-search" type="search" placeholder="Поиск по имени или телефону">
+  <div id="pendingApplications" class="driver-list"><div class="muted">Загрузка…</div></div>
+ </details>
+ <details class="driver-group"><summary>Одобренные водители <span id="approvedCount" class="muted"></span></summary>
+  <input id="approvedSearch" class="driver-search" type="search" placeholder="Поиск по имени или телефону">
+  <div id="approvedApplications" class="driver-list"><div class="muted">Загрузка…</div></div>
+ </details>
+ <details class="driver-group"><summary>Отклонённые заявки <span id="rejectedCount" class="muted"></span></summary>
+  <input id="rejectedSearch" class="driver-search" type="search" placeholder="Поиск по имени или телефону">
+  <div id="rejectedApplications" class="driver-list"><div class="muted">Загрузка…</div></div>
+ </details>
+</section>
+<div id="photoViewer" class="photo-viewer" onclick="if(event.target===this)this.classList.remove('open')"><button class="photo-close" onclick="document.getElementById('photoViewer').classList.remove('open')">Закрыть ✕</button><img id="photoViewerImage" alt="Документ водителя"></div><section class="panel" id="walletTools" style="display:none"><h2 style="font-size:18px;margin-top:0">Тестовый внутренний счёт</h2><p class="muted">Только для тестирования. Это не приём реальных денег и не интеграция Kaspi.</p><div class="grid"><label class="field">Телефон пользователя<input id="walletPhone" inputmode="numeric" placeholder="7712345678" style="display:block;width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);background:#101923;color:var(--text)"></label><label class="field">Сумма, ₸<input id="walletAmount" type="number" min="1" value="1000" style="display:block;width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);background:#101923;color:var(--text)"></label><label class="field">Комментарий<input id="walletComment" value="Тестовое пополнение" style="display:block;width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);background:#101923;color:var(--text)"></label></div><div class="actions"><button class="green" id="walletCredit">Зачислить тестовые монеты</button></div><div id="walletResult" class="muted" style="margin-top:10px"></div></section></main>
 <script>
 const sb=window.supabase.createClient('https://ieuygjmnqyktuuszstyi.supabase.co','sb_publishable_kJI8UU3io6Ufi62wABMGnA_lX57v17F');
 const $=id=>document.getElementById(id);
@@ -83,28 +118,59 @@ async function loadAudit(){
  $('adminAudit').innerHTML=rows.length?rows.map(x=>'<div class="panel" style="margin:8px 0;padding:11px"><b>'+esc(x.action||'Действие')+'</b><div class="muted">'+esc(x.admin_id||'')+' → '+esc(x.target_user_id||'')+' · '+(x.created_at?new Date(x.created_at).toLocaleString('ru-RU'):'')+'</div><pre style="white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)">'+esc(JSON.stringify(x.details||{},null,2))+'</pre></div>').join(''):'<div class="muted">Записей пока нет.</div>';
 }
 async function reloadAll(){await Promise.all([loadDashboard(),loadBookings(),loadFinance(),loadAudit(),loadApplications()]);}
+let driverApplicationRows = [];
+const driverDocKinds = [['driverPhoto','Фото водителя'],['license','Водительские права'],['tech','Техпаспорт'],['carFront','Авто спереди'],['carBack','Авто сзади'],['carLeft','Авто слева'],['carRight','Авто справа']];
 async function loadApplications(){
- $('applications').innerHTML='<div class="panel muted">Загрузка…</div>';
+ const pending=$('pendingApplications'),approved=$('approvedApplications'),rejected=$('rejectedApplications');
+ pending.innerHTML=approved.innerHTML=rejected.innerHTML='<div class="muted">Загружаем водителей…</div>';
  const {data,error}=await sb.from('driver_applications').select('*').order('created_at',{ascending:false});
- if(error){$('applications').innerHTML='';msg('Ошибка чтения заявок: '+error.message);return}
- $('count').textContent=(data||[]).length+' всего';
- if(!data?.length){$('applications').innerHTML='<div class="panel muted">Заявок пока нет. Отправленная с телефона заявка появится здесь.</div>';return}
- const cards=[];
- for(const row of data){
-  const a=row.application||{}, docs=a.documents||{}, names=a.documentNames||{};
-  const links=[];
-  for(const [key,label] of [['driverPhoto','Фото водителя'],['license','Водительские права'],['tech','Техпаспорт'],['carFront','Авто спереди'],['carBack','Авто сзади'],['carLeft','Авто слева'],['carRight','Авто справа']]){
-   if(!docs[key])continue;
-   const {data:signed,error:signedError}=await sb.storage.from('driver-documents').createSignedUrl(docs[key],3600);
-   if(!signedError&&signed?.signedUrl)links.push('<a href="'+esc(signed.signedUrl)+'" target="_blank" rel="noopener"><img src="'+esc(signed.signedUrl)+'" alt="'+label+'">'+label+'<div class="muted">'+esc(names[key]||'Фото')+'</div></a>');
-   else links.push('<span class="muted">'+label+': документ недоступен ('+esc(signedError?.message||'ошибка')+')</span>');
+ if(error){pending.innerHTML='';msg('Ошибка чтения заявок: '+error.message);return}
+ driverApplicationRows=data||[];
+ $('count').textContent=driverApplicationRows.length+' всего';
+ await renderDriverGroups();
+}
+async function renderDriverGroups(){
+ const groups={pending:[],approved:[],rejected:[]};
+ for(const row of driverApplicationRows){(groups[row.status]||groups.pending).push(row)}
+ $('pendingCount').textContent='('+groups.pending.length+')';
+ $('approvedCount').textContent='('+groups.approved.length+')';
+ $('rejectedCount').textContent='('+groups.rejected.length+')';
+ const targets={pending:$('pendingApplications'),approved:$('approvedApplications'),rejected:$('rejectedApplications')};
+ for(const status of ['pending','approved','rejected']){
+  const search=($((status==='pending'?'pending':status==='approved'?'approved':'rejected')+'Search').value||'').trim().toLowerCase();
+  const filtered=groups[status].filter(row=>{
+   const a=row.application||'', hay=[a.name,a.phone,a.car,a.plate].join(' ').toLowerCase();
+   return !search||hay.includes(search);
+  });
+  if(!filtered.length){targets[status].innerHTML='<div class="muted">'+(groups[status].length?'Ничего не найдено.':'Здесь пока пусто.')+'</div>';continue}
+  const cards=[];
+  for(const row of filtered){
+   const app=row.application||{},docs=app.documents||{},names=app.documentNames||{};
+   const tiles=[];
+   for(const [key,label] of driverDocKinds){
+    if(!docs[key]){tiles.push('<div class="driver-doc"><div class="muted">Фото не приложено</div><b>'+esc(label)+'</b></div>');continue}
+    const {data:signed,error:signedError}=await sb.storage.from('driver-documents').createSignedUrl(docs[key],3600);
+    if(!signedError&&signed?.signedUrl){
+     const url=esc(signed.signedUrl);
+     tiles.push('<div class="driver-doc" onclick="openDriverPhoto(\''+url+'\')"><img loading="lazy" src="'+url+'" alt="'+esc(label)+'" onerror="this.style.display=\'none\';this.nextElementSibling.textContent=\'Не удалось загрузить изображение\'"><b>'+esc(label)+'</b><small>'+esc(names[key]||'Фото')+'</small></div>');
+    }else{
+     tiles.push('<div class="driver-doc"><div class="muted">Не удалось получить фото</div><b>'+esc(label)+'</b><small>'+esc(signedError?.message||'Ошибка доступа')+'</small></div>');
+    }
+   }
+   const stateText=status==='approved'?'Одобрен':status==='rejected'?'Отклонён':'На модерации';
+   const actions=status==='pending'
+    ?'<button class="green" onclick="review(\''+row.user_id+'\',\'approved\')">Одобрить</button><button class="red" onclick="review(\''+row.user_id+'\',\'rejected\')">Отклонить</button>'
+    :'<button onclick="review(\''+row.user_id+'\',\'pending\')">Вернуть на модерацию</button>';
+   cards.push('<article class="driver-card"><div class="top"><h3>'+esc(app.name||'Без имени')+'</h3><span class="status '+status+'">'+stateText+'</span></div>'+
+    '<div class="grid"><div class="field">Телефон<br><b>'+esc(app.phone||'—')+'</b></div><div class="field">Автомобиль<br><b>'+esc(app.car||'—')+'</b></div><div class="field">Госномер<br><b>'+esc(app.plate||'—')+'</b></div><div class="field">Номер прав<br><b>'+esc(app.licenseNum||'—')+'</b></div><div class="field">Номер техпаспорта<br><b>'+esc(app.techNum||'—')+'</b></div><div class="field">Заявка<br><b>'+ (row.created_at?new Date(row.created_at).toLocaleString('ru-RU'):'—')+'</b></div></div>'+
+    '<div class="driver-docs">'+tiles.join('')+'</div><div class="actions">'+actions+'</div></article>');
   }
-  const state=row.status||'pending',stateText=state==='approved'?'Одобрена':state==='rejected'?'Отклонена':'На модерации';
-  cards.push('<section class="panel"><div class="top"><h3 style="margin:0">'+esc(a.name||'Без имени')+'</h3><span class="status '+esc(state)+'">'+stateText+'</span></div>'+
-   '<div class="grid"><div class="field">Телефон<br><b>'+esc(a.phone||'—')+'</b></div><div class="field">Автомобиль<br><b>'+esc(a.car||'—')+'</b></div><div class="field">Госномер<br><b>'+esc(a.plate||'—')+'</b></div><div class="field">Номер прав<br><b>'+esc(a.licenseNum||'—')+'</b></div><div class="field">Номер техпаспорта<br><b>'+esc(a.techNum||'—')+'</b></div><div class="field">Подана<br><b>'+new Date(row.created_at).toLocaleString('ru-RU')+'</b></div></div>'+
-   '<div class="docs">'+links.join('')+'</div><div class="actions">'+(state==='pending'?'<button class="green" onclick="review(\''+row.user_id+'\',\'approved\')">Одобрить водителя</button><button class="red" onclick="review(\''+row.user_id+'\',\'rejected\')">Отклонить заявку</button>':'<button onclick="review(\''+row.user_id+'\',\'pending\')">Вернуть на модерацию</button>')+'</div></section>');
+  targets[status].innerHTML=cards.join('');
  }
- $('applications').innerHTML=cards.join('');
+}
+function openDriverPhoto(url){$('photoViewerImage').src=url;$('photoViewer').classList.add('open')}
+for(const id of ['pendingSearch','approvedSearch','rejectedSearch']){
+ $(id).addEventListener('input',()=>renderDriverGroups());
 }
 async function review(userId,status){
  const label=status==='approved'?'одобрить':status==='rejected'?'отклонить':'вернуть на модерацию';
