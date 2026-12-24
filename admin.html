@@ -250,7 +250,7 @@ async function renderDriverGroups(){
     if(!signedUrl){const result=await sb.storage.from('driver-documents').createSignedUrl(docs[key],3600);signedUrl=result.data?.signedUrl||'';signedError=result.error;}
     if(signedUrl){
      const url=esc(signedUrl);
-     tiles.push('<a class="driver-doc" href="'+url+'" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="'+url+'" alt="'+esc(label)+'" referrerpolicy="no-referrer" onerror="this.style.display=\\'none\\';this.nextElementSibling.textContent=\\'Ошибка загрузки снимка — откройте оригинал\\'"><b>'+esc(label)+'</b><small>'+esc(names[key]||'Фото')+'</small></a>');
+     tiles.push('<a class="driver-doc" href="'+url+'" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="'+url+'" alt="'+esc(label)+'" referrerpolicy="no-referrer" onerror="this.hidden=true"><b>'+esc(label)+'</b><small>'+esc(names[key]||'Фото')+'</small></a>');
     }else{
      tiles.push('<div class="driver-doc"><div class="muted">Не удалось получить фото</div><b>'+esc(label)+'</b><small>'+esc(signedError?.message||'Ошибка доступа')+'</small></div>');
     }
