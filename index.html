@@ -1195,6 +1195,7 @@ let currentTicketsTab = 'active';
 let currentDriverTripsTab = 'active';
 let driverIncomePeriod = 'month';
 let driverIncomeRows = [];
+let driverIncomeUserId = '';
 let driverIncomeLoading = false;
 let adminUnlocked = false;
 let pendingConfirmAction = null;
@@ -2318,6 +2319,11 @@ async function loadDriverIncome() {
   driverIncomeLoading=true;
   if(out)out.innerHTML='<div class="empty"><span class="submit-spinner"></span> Загружаем историю поездок…</div>';
   try {
+    const {data:authData,error:authError}=await window.aliSupabase.auth.getUser();
+    if(authError)throw authError;
+    const uid=authData?.user?.id||'';
+    if(!uid)throw new Error('Войдите в аккаунт водителя');
+    if(driverIncomeUserId!==uid){driverIncomeRows=[];driverIncomeUserId=uid;}
     const {data,error}=await window.aliSupabase.rpc('get_my_driver_income_history');
     if(error)throw error;
     driverIncomeRows=Array.isArray(data)?data:[];
