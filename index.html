@@ -1492,11 +1492,12 @@ async function changeRole() {
     console.error('ALI DISPATCH role switch session check failed:', error);
   }
   if (codeInput) codeInput.value = '';
-  if (smsField) smsField.classList.toggle('hidden', verifiedSession);
-  if (continueBtn) continueBtn.textContent = verifiedSession ? 'Продолжить' : 'Подтвердить номер и продолжить';
+  // Поле SMS всегда остаётся видимым в окне входа.
+  if (smsField) smsField.classList.remove('hidden');
+  if (continueBtn) continueBtn.textContent = 'Продолжить';
   if (hint) hint.textContent = verifiedSession
-    ? 'Номер уже подтверждён. Выберите роль — повторный SMS-код не нужен.'
-    : 'Для входа в этот аккаунт подтвердите номер настоящим SMS-кодом.';
+    ? 'Номер уже подтверждён. Можно продолжить без повторного SMS или запросить новый код.'
+    : 'Введите номер, нажмите «Получить SMS-код», затем введите код и нажмите «Продолжить».';
   $('profileGate').classList.remove('hidden');
 }
 function resetAccountScopedUI(previousProfile, nextProfile) {
@@ -4203,12 +4204,8 @@ window.aliVerifyAndContinue = async function aliVerifyAndContinue() {
     hint.classList.remove('error','success');
     if (type) hint.classList.add(type);
   };
-
-  if (!$('profileTermsCheck')?.checked || !$('profilePrivacyCheck')?.checked) {
-    toast('Для продолжения примите оферту и согласие на обработку данных');
-    return;
-  }
   if (!name || phone.length !== 10 || !isValidPhone10(phone)) {
+    status('Укажите имя и корректный номер телефона.', 'error');
     toast('Укажите имя и корректный номер телефона');
     return;
   }
@@ -4218,66 +4215,56 @@ window.aliVerifyAndContinue = async function aliVerifyAndContinue() {
     return;
   }
 
-  // Если этот номер уже подтверждён в текущей сессии, повторный SMS не нужен.
-  const { data: sessionData, error: sessionError } = await window.aliSupabase.auth.getSession();
-  if (sessionError) {
-    status('Не удалось проверить сессию: ' + sessionError.message, 'error');
-    toast('Не удалось проверить сессию: ' + sessionError.message);
-    return;
-  }
-  const sessionPhone = aliDigits(sessionData?.session?.user?.phone || '').slice(-10);
-  if (sessionPhone && sessionPhone === phone && !token) {
-    if (btn) { btn.disabled = true; btn.textContent = 'Продолжаем…'; }
-    try {
+  if (btn) { btn.disabled = true; btn.textContent = 'Проверяем…'; }
+  try {
+    const { data: sessionData, error: sessionError } = await window.aliSupabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    const sessionPhone = aliDigits(sessionData?.session?.user?.phone || '').slice(-10);
+
+    // Существующая подтверждённая сессия этого же номера.
+    if (!token && sessionPhone === phone) {
+      if (!$('profileTermsCheck')?.checked || !$('profilePrivacyCheck')?.checked) {
+        status('Поставьте обе галочки согласия, чтобы завершить вход.', 'error');
+        toast('Для входа примите оферту и согласие на обработку данных');
+        return;
+      }
       const { error: consentError } = await window.aliSupabase.rpc('accept_current_ali_terms');
       if (consentError) throw consentError;
       _aliSaveLocalProfile();
-      status('Номер уже подтверждён. Вход выполнен.', 'success');
-    } catch (error) {
-      status('Не удалось сохранить согласие: ' + (error?.message || 'ошибка'), 'error');
-      toast('Не удалось сохранить согласие: ' + (error?.message || 'ошибка'));
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Подтвердить номер и продолжить'; }
+      status('Вход выполнен. Номер уже подтверждён.', 'success');
+      return;
     }
-    return;
-  }
 
-  // Без кода отправляем SMS отдельной кнопкой. Код вводится в поле выше.
-  if (!token) {
-    status('Сначала нажмите «Получить SMS-код», затем введите полученный код.', 'error');
-    toast('Сначала запросите SMS-код');
-    return;
-  }
-  if (token.length < 4 || token.length > 8) {
-    status('Введите код из SMS (от 4 до 8 цифр).', 'error');
-    toast('Проверьте длину SMS-кода');
-    return;
-  }
+    // SMS запрашивается только отдельной кнопкой, код вводится в видимое поле.
+    if (!token) {
+      status('Сначала нажмите «Получить SMS-код», затем введите код из сообщения.', 'error');
+      toast('Сначала запросите SMS-код');
+      return;
+    }
+    if (token.length < 4 || token.length > 8) {
+      status('Введите код из SMS (от 4 до 8 цифр).', 'error');
+      toast('Проверьте длину SMS-кода');
+      return;
+    }
 
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = 'Проверяем код…';
-  }
-  status('Проверяем SMS-код…');
-  try {
+    status('Проверяем SMS-код…');
     const { data, error } = await window.aliSupabase.auth.verifyOtp({
-      phone: aliE164Phone(phone),
-      token,
-      type: 'sms'
+      phone: aliE164Phone(phone), token, type: 'sms'
     });
     if (error) throw error;
-
-    const verifiedPhone = aliDigits(
-      data?.user?.phone || data?.session?.user?.phone || ''
-    ).slice(-10);
-    if (verifiedPhone !== phone) {
-      throw new Error('Код принят не для введённого номера. Проверьте номер телефона.');
+    const verifiedPhone = aliDigits(data?.user?.phone || data?.session?.user?.phone || '').slice(-10);
+    if (!verifiedPhone || verifiedPhone !== phone) {
+      throw new Error('Код не подошёл к указанному номеру телефона.');
     }
 
+    // Сначала проверили код; вход завершаем только после согласия с документами.
+    if (!$('profileTermsCheck')?.checked || !$('profilePrivacyCheck')?.checked) {
+      status('Код подтверждён. Поставьте обе галочки согласия и нажмите «Продолжить» ещё раз.', 'success');
+      toast('Код подтверждён. Примите документы для входа.');
+      return;
+    }
     const { error: consentError } = await window.aliSupabase.rpc('accept_current_ali_terms');
     if (consentError) throw consentError;
-
-    // Сохраняем профиль и очищаем код только после полного успешного подтверждения.
     _aliSaveLocalProfile();
     if (codeInput) codeInput.value = '';
     status('Номер подтверждён. Вход выполнен.', 'success');
@@ -4286,12 +4273,8 @@ window.aliVerifyAndContinue = async function aliVerifyAndContinue() {
     const message = error?.message || 'Неверный или просроченный код';
     status('Не удалось подтвердить номер: ' + message, 'error');
     toast('Не удалось подтвердить номер: ' + message);
-    // Намеренно оставляем введённый код в поле, чтобы его можно было повторить.
   } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = 'Подтвердить номер и продолжить';
-    }
+    if (btn) { btn.disabled = false; btn.textContent = 'Продолжить'; }
   }
 };
 
