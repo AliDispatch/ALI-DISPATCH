@@ -4079,7 +4079,6 @@ function applyBanToDriverByPhone(driverPhone, driverName, hours, reasonText) {
 
 // Реальная авторизация по SMS через Supabase Auth. OTP генерирует только Supabase.
 const _aliSaveLocalProfile = saveProfileLocally;
-let aliSmsBusy = false;
 
 function aliDigits(value) {
   return Array.from(String(value || ''))
