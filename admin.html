@@ -225,8 +225,9 @@ async function loadAliCoinPurchases(){
  const result=data||{};
  aliCoinPurchaseRows=Array.isArray(result.rows)?result.rows:[];
  $('aliCoinSummary').innerHTML=[
-  ['Всего куплено через Kaspi',Number(result.total_amount||0).toLocaleString('ru-RU')+' ₸'],
-  ['Количество покупок',Number(result.purchase_count||0).toLocaleString('ru-RU')],
+  ['Всего куплено через Kaspi',Number(result.lifetime_total_amount||0).toLocaleString('ru-RU')+' ₸'],
+  ['Покупок за выбранный период',Number(result.purchase_count||0).toLocaleString('ru-RU')],
+  ['Сумма по фильтру',Number(result.total_amount||0).toLocaleString('ru-RU')+' ₸'],
   ['Показано записей',aliCoinPurchaseRows.length.toLocaleString('ru-RU')]
  ].map(([k,v])=>'<div class="income-card"><span class="muted">'+k+'</span><b>'+v+'</b></div>').join('');
  box.innerHTML=aliCoinPurchaseRows.length?aliCoinPurchaseRows.map(x=>'<article class="income-driver"><div class="top"><div><b>'+esc(x.full_name||'Без имени')+'</b><div class="muted">'+esc(x.phone||'Телефон не указан')+'</div></div><b class="income-amount">+'+Number(x.amount||0).toLocaleString('ru-RU')+' Ali Coin</b></div><div class="muted">Оплачено: '+(x.paid_at?new Date(x.paid_at).toLocaleString('ru-RU'):x.created_at?new Date(x.created_at).toLocaleString('ru-RU'):'—')+'</div><div class="muted">Платёж: '+esc(x.invoice_id||'—')+' · Статус: '+esc(x.status||'paid')+'</div><div class="muted">ID операции: '+esc(x.id)+'</div></article>').join(''):'<div class="muted">Подтверждённых покупок за выбранный период не найдено.</div>';
@@ -379,7 +380,7 @@ async function review(userId,status){
  msg('Статус заявки обновлён в общей базе.');await loadApplications();
 }
 $('walletCredit').onclick=adjustWallet;
-async function adjustWallet(){const phone=$('walletPhone').value.replace(/\D+/g,'').slice(-10),amount=Number($('walletAmount').value),comment=$('walletComment').value.trim();if(phone.length!==10||!Number.isSafeInteger(amount)||amount<=0){$('walletResult').textContent='Проверь телефон и сумму.';return;}$('walletCredit').disabled=true;const {data,error}=await sb.rpc('admin_adjust_wallet',{p_phone:phone,p_amount:amount,p_comment:comment||'Тестовое пополнение'});$('walletCredit').disabled=false;if(error){$('walletResult').textContent='Ошибка: '+error.message;return;}$('walletResult').textContent='Зачислено '+amount.toLocaleString('ru-RU')+' ₸. Новый баланс: '+Number(data).toLocaleString('ru-RU')+' ₸.';}
+async function adjustWallet(){const phone=$('walletPhone').value.replace(/\D+/g,'').slice(-10),amount=Number($('walletAmount').value),comment=$('walletComment').value.trim();if(phone.length!==10||!Number.isSafeInteger(amount)||amount<=0){$('walletResult').textContent='Проверь телефон и сумму.';return;}$('walletCredit').disabled=true;const {data,error}=await sb.rpc('admin_adjust_wallet',{p_phone:phone,p_amount:amount,p_comment:comment||'Ручное пополнение администратором'});$('walletCredit').disabled=false;if(error){$('walletResult').textContent='Ошибка: '+error.message;return;}$('walletResult').textContent='Зачислено '+amount.toLocaleString('ru-RU')+' ₸. Новый баланс: '+Number(data).toLocaleString('ru-RU')+' ₸.';}
 $('incomeAdminSearch').addEventListener('input',renderAdminIncome);
 $('usersSearch').addEventListener('input',()=>loadUsers(true));
 $('reload').onclick=reloadAll;
