@@ -1265,6 +1265,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 <div id="toast" class="toast"></div>
 
 <script>
+// SMS state объявляем в самом начале скрипта, до любых обработчиков регистрации.
+var aliSmsRequestPhone = '';
+var aliSmsBusy = false;
 const KEY = 'ali_dispatch_mvp_v9';
 const PROFILE_KEY = 'ali_dispatch_profile_v9';
 const ADMIN_PIN = '12345678';
@@ -4076,7 +4079,6 @@ function applyBanToDriverByPhone(driverPhone, driverName, hours, reasonText) {
 
 // Реальная авторизация по SMS через Supabase Auth. OTP генерирует только Supabase.
 const _aliSaveLocalProfile = saveProfileLocally;
-let aliSmsRequestPhone = '';
 let aliSmsBusy = false;
 
 function aliDigits(value) {
