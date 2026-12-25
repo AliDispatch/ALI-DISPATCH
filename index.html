@@ -887,21 +887,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 </div>
 
 <!-- Модалка входа администратора -->
-<div id="adminModal" class="profile-gate hidden">
-  <div class="profile-card">
-    <div class="eyebrow">ALI DISPATCH · АДМИНИСТРИРОВАНИЕ</div>
-    <h2>Вход администратора</h2>
-    <p class="muted">Введите код доступа для открытия панели управления.</p>
-    <div class="field" style="margin-top:14px">
-      <label>Код администратора</label>
-      <input id="adminPinInput" type="password" inputmode="numeric" placeholder="Введите код" onkeydown="if(event.key==='Enter')submitAdminPin()">
-    </div>
-    <div class="actions" style="margin-top:12px">
-      <button class="btn green" style="flex:1" type="button" onclick="submitAdminPin()">Войти</button>
-      <button class="btn" type="button" onclick="closeAdminModal()">Отмена</button>
-    </div>
-  </div>
-</div>
+
 
 <!-- Модалка выбора роли и профиля -->
 <div id="profileGate" class="profile-gate hidden"><div class="profile-card">
@@ -940,7 +926,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 <div id="legalModal" class="profile-gate hidden" style="z-index:100">
  <div class="profile-card legal-card">
   <div class="legal-head">
-   <div><div class="eyebrow">ALI DISPATCH · ПРАВОВАЯ ИНФОРМАЦИЯ</div><h2 style="margin:4px 0">Документы сервиса</h2><p class="tiny" style="margin:4px 0 0">Редакция от 26 декабря 2026 года · версия 2</p></div>
+   <div><div class="eyebrow">ALI DISPATCH · ПРАВОВАЯ ИНФОРМАЦИЯ</div><h2 style="margin:4px 0">Документы сервиса</h2><p class="tiny" style="margin:4px 0 0">Редакция от 26 декабря 2026 года · версия 3</p></div>
    <button class="btn small" type="button" onclick="closeLegalDocument()">Закрыть</button>
   </div>
   <div class="notice warn legal-notice"><b>Перед публичным запуском:</b> заполнить реквизиты ИП и контакты в разделе 1, подготовить казахскую версию и обеспечить хранение персональных данных в базе на территории Республики Казахстан. Сейчас проектная база размещена в регионе Supabase ap-south-1 (Индия); публикация этой редакции сама по себе не устраняет требование локализации.</div>
@@ -1268,7 +1254,6 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 var aliSmsBusy = false;
 const KEY = 'ali_dispatch_mvp_v9';
 const PROFILE_KEY = 'ali_dispatch_profile_v9';
-const ADMIN_PIN = '12345678';
 const BOOKING_PRICE = 500;
 const SERVICE_MARKUP = 200;
 
@@ -1606,11 +1591,6 @@ document.querySelectorAll('.navbtn[data-tab]').forEach(b => b.addEventListener('
 
 // Модалка входа администратора
 function openAdminModal() {
-  location.href = './admin.html';
-}
-function closeAdminModal() { $('adminModal').classList.add('hidden'); }
-function submitAdminPin() {
-  closeAdminModal();
   location.href = './admin.html';
 }
 function adminLogout() {
@@ -3453,7 +3433,6 @@ function runSelfTests() {
     ['Валидация госномера', isValidPlate('123ABC01') && !isValidPlate('123')],
     ['Расчёт цены пассажира (+200 ₸)', passengerPrice({ fare: 6000 }) === 6200],
     ['Расчёт выплаты водителю (-500 ₸)', driverPayout({ fare: 6000 }) === 5700],
-    ['Код администратора задан и скрыт', typeof ADMIN_PIN === 'string' && ADMIN_PIN.length >= 6],
     ['Массив поездок и верификаций валиден', Array.isArray(db.trips) && Array.isArray(db.verifications)],
     ['Система уведомлений инициализирована', Array.isArray(db.notifications) && typeof pushNotification === 'function'],
     ['Внутренний счёт инициализирован', typeof db.wallets === 'object' && Array.isArray(db.walletLedger)],
