@@ -4461,8 +4461,8 @@ function getDriverRating(phone){const a=db.reviews.filter(r=>r.driverPhone===nor
 const _walletAddV10=addWalletOp;
 addWalletOp=function(phone10,amount,kind,note){const p=normalizePhone(phone10),n=Math.round(Number(amount)||0);if(!p||!n)return false;const before=getWalletBalance(p);if(before+n<0){toast('Операция отклонена: недостаточно средств');return false;}const ok=_walletAddV10(p,n,kind,note);if(ok)audit('wallet_operation',`${p}: ${n} · ${kind}`);return ok;};
 // Prevent paying a booking group twice and prevent partial invalid groups.
-const _payDemoGroupV10=payDemoGroup;
-payDemoGroup=function(idsStr){const ids=String(idsStr).split(',').filter(Boolean);const items=ids.map(findBooking).filter(Boolean);if(!items.length)return;if(items.some(x=>normalizePhone(x.b.phone)!==getActivePhone10())){toast('Оплатить можно только свою бронь');return;}return _payDemoGroupV10(idsStr);};
+const _payBookingGroupV10=payBookingGroup;
+payBookingGroup=function(idsStr){const ids=String(idsStr).split(',').filter(Boolean);const items=ids.map(findBooking).filter(Boolean);if(!items.length)return;if(items.some(x=>normalizePhone(x.b.phone)!==getActivePhone10())){toast('Оплатить можно только свою бронь');return;}return _payBookingGroupV10(idsStr);};
 // Paid passenger cancellation returns the booking fee to the internal demo wallet.
 const _cancelBookingV11=cancelBooking;
 cancelBooking=function(id){const f=findBooking(id);if(!f)return;const before=f.b.status;_cancelBookingV11(id);if(before==='Оплачена'&&f.b.status==='Отменена (возврат)')audit('booking_refund',f.b.id);}
