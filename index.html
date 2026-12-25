@@ -4218,9 +4218,34 @@ window.aliVerifyAndContinue = async function aliVerifyAndContinue() {
     return;
   }
 
-  // Без кода отправляем SMS. Введённый код никогда не стираем при ошибке.
+  // Если этот номер уже подтверждён в текущей сессии, повторный SMS не нужен.
+  const { data: sessionData, error: sessionError } = await window.aliSupabase.auth.getSession();
+  if (sessionError) {
+    status('Не удалось проверить сессию: ' + sessionError.message, 'error');
+    toast('Не удалось проверить сессию: ' + sessionError.message);
+    return;
+  }
+  const sessionPhone = aliDigits(sessionData?.session?.user?.phone || '').slice(-10);
+  if (sessionPhone && sessionPhone === phone && !token) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Продолжаем…'; }
+    try {
+      const { error: consentError } = await window.aliSupabase.rpc('accept_current_ali_terms');
+      if (consentError) throw consentError;
+      _aliSaveLocalProfile();
+      status('Номер уже подтверждён. Вход выполнен.', 'success');
+    } catch (error) {
+      status('Не удалось сохранить согласие: ' + (error?.message || 'ошибка'), 'error');
+      toast('Не удалось сохранить согласие: ' + (error?.message || 'ошибка'));
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Подтвердить номер и продолжить'; }
+    }
+    return;
+  }
+
+  // Без кода отправляем SMS отдельной кнопкой. Код вводится в поле выше.
   if (!token) {
-    await sendSMSCode();
+    status('Сначала нажмите «Получить SMS-код», затем введите полученный код.', 'error');
+    toast('Сначала запросите SMS-код');
     return;
   }
   if (token.length < 4 || token.length > 8) {
@@ -4665,14 +4690,14 @@ async function syncRemoteData(){
     if (error) throw error;
     const authPhone = String(data?.session?.user?.phone || '').replace(/\D+/g, '').slice(-10);
     const localProfile = JSON.parse(localStorage.getItem('ali_dispatch_profile_v9') || 'null');
-    if (!authPhone || !localProfile || String(localProfile.phone || '').replace(/\D+/g, '').slice(-10) !== authPhone) {
+    const profilePhone = String(localProfile?.phone || '').replace(/\D+/g, '').slice(-10);
+    const hasMatchingVerifiedProfile = !!(authPhone && localProfile && profilePhone === authPhone);
+    if (!hasMatchingVerifiedProfile) {
       $('profileGate').classList.remove('hidden');
-      if (authPhone && $('profilePhone')) $('profilePhone').value = authPhone;
-      if (authPhone && $('smsCodeField')) $('smsCodeField').classList.add('hidden');
-      if (authPhone && $('verifySmsContinueBtn')) $('verifySmsContinueBtn').textContent = 'Продолжить';
-      if ($('waCodeHint')) $('waCodeHint').textContent = authPhone
-        ? 'Телефон уже подтверждён. Укажите имя и выберите роль для входа.'
-        : 'Для входа необходимо подтвердить номер настоящим SMS-кодом.';
+      // Не подменяем введённый пользователем номер старой Supabase-сессией.
+      if ($('smsCodeField')) $('smsCodeField').classList.remove('hidden');
+      if ($('verifySmsContinueBtn')) $('verifySmsContinueBtn').textContent = 'Подтвердить номер и продолжить';
+      if ($('waCodeHint')) $('waCodeHint').textContent = 'Укажите имя и номер, запросите SMS-код и введите его в поле выше.';
     }
     if (authPhone && localProfile && String(localProfile.phone || '').replace(/\D+/g, '').slice(-10) === authPhone && data?.session?.user?.id) {
       const { data: remoteApplication, error: applicationError } = await window.aliSupabase
