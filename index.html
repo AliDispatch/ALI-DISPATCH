@@ -823,11 +823,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
   <!-- Раздел 6: Резервная копия -->
   <div class="panel">
     <div class="row" style="cursor:pointer" onclick="toggleAdminSection('admSecBackup')">
-      <h3 style="margin:0">6. Резервная копия и сброс данных</h3>
+      <h3 style="margin:0">6. Копия локальных данных</h3>
       <button id="admToggleBtn-admSecBackup" class="btn small" type="button" style="flex:0 0 auto">Открыть</button>
     </div>
     <div id="admSecBackup" class="hidden" style="margin-top:14px">
-      <p class="tiny">Скачивай резервную копию после тестов. Не очищай данные браузера без экспорта.</p>
+      <p class="tiny">Файл содержит данные, загруженные в этом браузере. Это не резервная копия общей базы Supabase. Для защиты серверных данных нужны отдельные резервные копии базы.</p>
       <div class="actions"><button class="btn small" type="button" onclick="exportData()">Скачать локальную копию данных</button></div>
     </div>
   </div>
@@ -1168,7 +1168,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
  </div>
 </div>
 
-<!-- Заготовка карты спутника для отслеживания водителя -->
+
 
 
 
@@ -2654,7 +2654,7 @@ function exportData() {
   a.download = 'ali-dispatch-backup.json';
   a.click();
   URL.revokeObjectURL(a.href);
-  toast('Резервная копия скачивается');
+  toast('Локальная копия данных скачивается');
 }
 $('fare').addEventListener('input', () => {
   const n = Number($('fare').value) || 0;
@@ -3166,7 +3166,7 @@ setInterval(checkUpcomingTrips, 60000);
 renderNotifBadge();
 checkUpcomingTrips();
 
-// ====== v10.5: ВОДИТЕЛЬ ВЫЕХАЛ, КАРТА СПУТНИКА, ВНУТРЕННИЙ СЧЁТ, ТЕСТЫ, ЧЕК-ЛИСТ ======
+// ====== ALI DISPATCH: ВОДИТЕЛЬ ВЫЕХАЛ, ВНУТРЕННИЙ СЧЁТ, ТЕСТЫ И ЧЕК-ЛИСТ ======
 if (!db.wallets || typeof db.wallets !== 'object') db.wallets = {};
 if (!Array.isArray(db.walletLedger)) db.walletLedger = [];
 
@@ -3179,7 +3179,7 @@ const DEFAULT_CHECKLIST = [
   'Нажать «Начать рейс» и проверить уведомление «Водитель выехал»',
   'Проверить пополнение и возврат во «Внутреннем счёте»',
   'Запустить автотесты (раздел 12) — все проверки зелёные',
-  'Подключить домен, HTTPS и бэкенд перед приёмом реальных денег'
+  'Проверить локализацию базы, документы и готовность поддержки перед публичным запуском'
 ];
 
 // Уведомление «Водитель выехал»
@@ -4606,7 +4606,7 @@ async function syncRemoteData(){
   return true;
 }
 
-// Не позволяем локальному демо-профилю обходить настоящую авторизацию.
+// Не позволяем локальному профилю обходить настоящую авторизацию.
 (async function enforceSupabasePhoneSession() {
   try {
     const { data, error } = await window.aliSupabase.auth.getSession();
