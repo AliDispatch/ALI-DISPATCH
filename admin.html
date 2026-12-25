@@ -70,7 +70,14 @@ button:active{transform:scale(.98)}
  <button type="button" data-admin-tab="income" onclick="switchAdminTab('income')">Доходы водителей</button>
  <button type="button" data-admin-tab="users" onclick="switchAdminTab('users')">Пользователи</button>
  <button type="button" data-admin-tab="suspicious" onclick="switchAdminTab('suspicious')">Подозрительные операции</button>
+ <button type="button" data-admin-tab="alCoin" onclick="switchAdminTab('alCoin')">Ali Coin</button>
 </nav>
+<section class="panel" id="aliCoinPanel" style="display:none">
+ <div class="top"><div><h2 style="font-size:18px;margin:0">Ali Coin · Покупки через Kaspi</h2><div class="muted">Только подтверждённые оплаты Qut Pay / Kaspi. Ручные начисления сюда не попадают.</div></div><button onclick="loadAliCoinPurchases()">Обновить</button></div>
+ <div id="aliCoinSummary" class="income-summary"></div>
+ <div class="income-toolbar"><input id="aliCoinSearch" type="search" placeholder="Поиск по имени, телефону или номеру платежа"><label class="field">С даты<input id="aliCoinFrom" type="date"></label><label class="field">По дату<input id="aliCoinTo" type="date"></label><button type="button" onclick="loadAliCoinPurchases()">Найти</button><button type="button" onclick="clearAliCoinFilters()">Сбросить</button></div>
+ <div id="aliCoinPurchases"><div class="muted">Загружаем покупки…</div></div>
+</section>
 <section class="panel" id="usersPanel" style="display:none">
  <div class="top"><div><h2 style="font-size:18px;margin:0">Зарегистрированные пользователи</h2><div class="muted">Баланс Ali Coin, бронирования, рейсы и блокировки</div></div><button onclick="loadUsers(true)">Обновить</button></div>
  <div id="usersSummary" class="income-summary"></div><div class="income-toolbar"><input id="usersSearch" type="search" placeholder="Поиск по имени или телефону"><span id="usersCount" class="muted"></span></div><div id="usersListAdmin"></div>
