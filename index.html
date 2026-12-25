@@ -904,7 +904,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
  <label class="consent-option"><input id="profileTermsCheck" type="checkbox"><span><b>Принимаю <a href="#" onclick="event.preventDefault();openLegalDocument('offer')">оферту и условия сервиса</a></b><small>Обязательно для входа. SMS-код можно запросить заранее.</small></span></label>
  <label class="consent-option"><input id="profilePrivacyCheck" type="checkbox"><span><b>Согласен на обработку персональных данных</b><small>Согласно <a href="#" onclick="event.preventDefault();openLegalDocument('privacy')">политике конфиденциальности</a>.</small></span></label>
 </div>
-<button id="verifySmsContinueBtn" class="btn green" type="button" style="width:100%" onclick="saveProfile()">Подтвердить номер и продолжить</button>
+<button id="verifySmsContinueBtn" class="btn green" type="button" style="width:100%" onclick="window.aliVerifyAndContinue()">Подтвердить номер и продолжить</button>
   <p class="tiny">Вход защищён кодом Supabase Auth. Код отправляется через ALI DISPATCH SMS.</p>
 </div></div>
 
@@ -4189,58 +4189,55 @@ async function sendSMSCode() {
 }
 window.sendSMSCode = sendSMSCode;
 
-async function saveProfile() {
-  const name = $('profileName').value.trim();
-  const phone = aliDigits($('profilePhone').value).slice(-10);
-  const token = aliDigits($('waCodeInput')?.value || '');
+// Проверка SMS вынесена в отдельный глобальный обработчик с уникальным именем.
+window.aliVerifyAndContinue = async function aliVerifyAndContinue() {
+  const btn = $('verifySmsContinueBtn');
+  const name = $('profileName')?.value.trim() || '';
+  const phone = aliDigits($('profilePhone')?.value || '').slice(-10);
+  const codeInput = $('waCodeInput');
+  const token = aliDigits(codeInput?.value || '');
+  const hint = $('waCodeHint');
+  const status = (message, type='') => {
+    if (!hint) return;
+    hint.textContent = message;
+    hint.classList.remove('error','success');
+    if (type) hint.classList.add(type);
+  };
 
-  if (!$('profileTermsCheck')?.checked || !$('profilePrivacyCheck')?.checked) { toast('Для продолжения примите оферту и согласие на обработку данных'); return; }
+  if (!$('profileTermsCheck')?.checked || !$('profilePrivacyCheck')?.checked) {
+    toast('Для продолжения примите оферту и согласие на обработку данных');
+    return;
+  }
   if (!name || phone.length !== 10 || !isValidPhone10(phone)) {
     toast('Укажите имя и корректный номер телефона');
     return;
   }
-
   if (!window.aliSupabase?.auth) {
+    status('Сервис авторизации ещё не загружен. Обновите страницу.', 'error');
     toast('Supabase Auth ещё не инициализирован');
     return;
   }
 
+  // Без кода отправляем SMS. Введённый код никогда не стираем при ошибке.
+  if (!token) {
+    await sendSMSCode();
+    return;
+  }
+  if (token.length < 4 || token.length > 8) {
+    status('Введите код из SMS (от 4 до 8 цифр).', 'error');
+    toast('Проверьте длину SMS-кода');
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Проверяем код…';
+  }
+  status('Проверяем SMS-код…');
   try {
-    const { data: sessionData, error: sessionError } =
-      await window.aliSupabase.auth.getSession();
-    if (sessionError) throw sessionError;
-
-    const currentPhone = aliDigits(
-      sessionData?.session?.user?.phone || ''
-    ).slice(-10);
-
-    // Смена роли без SMS разрешена только при действующей Supabase-сессии
-    // именно этого номера. Введённые цифры в этом режиме не являются кодом.
-    if (currentPhone && currentPhone === phone) {
-      const {error:consentError}=await window.aliSupabase.rpc('accept_current_ali_terms');
-      if(consentError)throw consentError;
-      $('waCodeInput').value = '';
-      _aliSaveLocalProfile();
-      return;
-    }
-
-    // Если SMS-код ещё не введён — всегда запрашиваем его заново.
-    // Не используем состояние aliSmsRequestPhone: оно не должно блокировать регистрацию.
-    if (!token) {
-      $('profilePhone').value = phone;
-      await sendSMSCode();
-      return;
-    }
-
-    if (token.length < 4 || token.length > 8) {
-      $('waCodeHint').textContent = 'Код должен содержать от 4 до 8 цифр.';
-      toast('Проверьте длину SMS-кода');
-      return;
-    }
-
     const { data, error } = await window.aliSupabase.auth.verifyOtp({
       phone: aliE164Phone(phone),
-      token: token,
+      token,
       type: 'sms'
     });
     if (error) throw error;
@@ -4248,23 +4245,35 @@ async function saveProfile() {
     const verifiedPhone = aliDigits(
       data?.user?.phone || data?.session?.user?.phone || ''
     ).slice(-10);
-
-    if (!verifiedPhone || verifiedPhone !== phone) {
-      throw new Error('Supabase не подтвердил введённый номер телефона');
+    if (verifiedPhone !== phone) {
+      throw new Error('Код принят не для введённого номера. Проверьте номер телефона.');
     }
 
-    const {error:consentError}=await window.aliSupabase.rpc('accept_current_ali_terms');
-    if(consentError)throw consentError;
+    const { error: consentError } = await window.aliSupabase.rpc('accept_current_ali_terms');
+    if (consentError) throw consentError;
+
+    // Сохраняем профиль и очищаем код только после полного успешного подтверждения.
     _aliSaveLocalProfile();
-    $('waCodeInput').value = '';
-    $('waCodeHint').textContent = 'Номер подтверждён. Вход выполнен.';
+    if (codeInput) codeInput.value = '';
+    status('Номер подтверждён. Вход выполнен.', 'success');
   } catch (error) {
     console.error('ALI DISPATCH SMS verification failed:', error);
     const message = error?.message || 'Неверный или просроченный код';
-    $('waCodeHint').textContent = 'Не удалось подтвердить номер: ' + message;
+    status('Не удалось подтвердить номер: ' + message, 'error');
     toast('Не удалось подтвердить номер: ' + message);
+    // Намеренно оставляем введённый код в поле, чтобы его можно было повторить.
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Подтвердить номер и продолжить';
+    }
   }
+};
+
+function saveProfile() {
+  return window.aliVerifyAndContinue();
 }
+
 function adminCheckBalanceByPhone() {
   if (!adminUnlocked) { toast('Проверка баланса доступна только администратору'); return; }
   const p = $('admCheckBalancePhone').value.trim();
