@@ -2027,12 +2027,36 @@ function renderTrips(list = null, scrollToList = false) {
   }
 }
 
-function searchTrips() {
+async function searchTrips() {
   const f = $('from').value, to = $('to').value, d = $('date').value, n = Number($('count').value);
   if (f === to) { toast('Выберите разные города'); return; }
+  try {
+    if (typeof syncRemoteData === 'function') await syncRemoteData();
+  } catch (e) {
+    console.warn('Перед поиском не удалось обновить поездки:', e);
+  }
   const found = db.trips.filter(t => t.from === f && t.to === to && (!d || t.date === d) && available(t) >= n && t.status !== 'В пути' && t.status !== 'Завершён' && t.status !== 'Отменён');
   renderTrips(found, true);
-  toast(found.length ? `Найдено поездок: ${found.length}` : 'Подходящих поездок пока нет');
+  if (!found.length) {
+    const box = $('tripResults');
+    if (box) box.innerHTML = `<div class="empty">
+      <b>Пока нет подходящих поездок</b>
+      <p class="tiny">Попробуйте другую дату, обратное направление или посмотрите все доступные рейсы.</p>
+      <div class="actions" style="justify-content:center;flex-wrap:wrap">
+        <button class="btn small" type="button" onclick="swapSearchRoute()">Обратное направление</button>
+        <button class="btn small" type="button" onclick="clearSearchDate()">Любая дата</button>
+        <button class="btn small primary" type="button" onclick="renderTrips(null,true)">Показать все поездки</button>
+      </div>
+    </div>`;
+  }
+  toast(found.length ? `Найдено поездок: ${found.length}` : 'Подходящих поездок пока нет — попробуйте изменить параметры');
+}
+function swapSearchRoute() {
+  const from=$('from'),to=$('to'),v=from.value;
+  from.value=to.value;to.value=v;searchTrips();
+}
+function clearSearchDate() {
+  $('date').value='';searchTrips();
 }
 
 function updateSeatOptions() {
@@ -2107,9 +2131,9 @@ async function openBooking(id) {
     <div class="ticket">
       <b>${esc(selectedTrip.from)} → ${esc(selectedTrip.to)}</b>
       <p class="muted">${dateFmt(selectedTrip.date)} · ${esc(selectedTrip.time)} · ${esc(selectedTrip.car)}</p>
-      <div class="row"><span>Цена поездки (+200 ₸)</span><b>${money(passengerPrice(selectedTrip))}</b></div>
+      <div class="row"><span>Стоимость поездки для пассажира</span><b>${money(passengerPrice(selectedTrip))}</b></div>
       <div class="row"><span>К оплате за бронь сейчас</span><b style="color:var(--accent)">${money(BOOKING_PRICE)} / место</b></div>
-      <p class="tiny">Комиссия ALI DISPATCH: 500 Ali Coin за место. При добровольной отмене не позднее чем за 8 часов комиссия возвращается на Ali Coin. Тариф поездки оплачивается водителю напрямую.</p><p class="tiny">Контакты водителя и электронный билет откроются после оплаты брони.</p>
+      <p class="tiny">Цена для пассажира уже включает +200 ₸ к тарифу водителя. Отдельно оплачивается онлайн-бронирование — 500 Ali Coin за место. При добровольной отмене не позднее чем за 8 часов комиссия возвращается на Ali Coin. Стоимость самой поездки пассажир передаёт водителю напрямую.</p><p class="tiny">Контакты водителя и электронный билет откроются после оплаты брони.</p>
     </div>`;
   $('pickupTime').value = selectedTrip.time;
   $('pickup').value = '';
@@ -2273,7 +2297,7 @@ function showTicket(t, b) {
       <div class="row"><b>Статус</b><span class="pill ${isPaid ? 'green' : 'red'}" style="flex:0 0 auto">${esc(b.status)}</span></div>
       <div class="row" style="margin-top:8px"><b>Цена поездки (+200 ₸)</b><b>${money(b.tripPrice || passengerPrice(t))}</b></div>
       <div class="row" style="margin-top:8px"><b>Оплачена бронь</b><strong class="price">${money(b.amount)}</strong></div>
-      <div class="notice" style="margin-top:10px">Комиссия за бронирование: 500 Ali Coin за место. При добровольной отмене не позднее чем за 8 часов до отправления комиссия возвращается на Ali Coin. При отмене менее чем за 8 часов обычный возврат не предусмотрен. Обязательные права потребителя по закону сохраняются. Стоимость поездки оплачивается водителю напрямую.</div>
+      <div class="notice" style="margin-top:10px">Цена поездки указана отдельно и оплачивается водителю напрямую. Онлайн-бронирование стоит 500 Ali Coin за место. Цена для пассажира включает +200 ₸ к тарифу водителя. При добровольной отмене не позднее чем за 8 часов до отправления комиссия возвращается на Ali Coin; при более поздней отмене обычный возврат не предусмотрен. Обязательные права потребителя по закону сохраняются.</div>
       ${isPaid ? `<div class="notice">${t.driverPhotoUrl ? `<img src="${esc(t.driverPhotoUrl)}" alt="Фото водителя" style="width:76px;height:76px;object-fit:cover;border-radius:50%;display:block;margin-bottom:8px">` : ''}Контакт водителя: <b>${esc(formatPhone10(t.phone))}</b><br>Госномер: <b>${esc(t.plate)}</b></div>` : ''}
       <p class="tiny">Код билета предъявите водителю при посадке.</p>
       <div class="actions" style="margin-top:12px">
@@ -2361,7 +2385,7 @@ function renderMyTickets() {
           ${wait && !finished ? `<button class="btn small green" type="button" onclick="payBookingGroup('${b.id}')">Оплатить бронь (${money(b.amount)})</button>` : ''}
           ${paid ? `<button class="btn small primary" type="button" onclick="showTicket(findBooking('${b.id}').t, findBooking('${b.id}').b)">Открыть билет</button>` : ''}
           ${t.status === 'В пути' ? `<button class="btn small green" type="button" onclick="openSatMapModal(${t.id})">🛰 На карте</button>` : ''}
-          ${!cancelled && !finished ? `<button class="btn small danger" type="button" onclick="cancelBooking('${b.id}')">Отменить бронь (без возврата)</button>` : ''}
+          ${!cancelled && !finished ? `<button class="btn small danger" type="button" onclick="cancelBooking('${b.id}')">Отменить бронь</button>` : ''}
         </div>
         ${t.status === 'В пути' && !cancelled ? `<div class="notice" style="margin:10px 0 0">🚗 <b>Водитель выехал</b> — рейс сейчас в пути.</div>` : ''}
       </div>`;
@@ -4463,7 +4487,7 @@ addWalletOp=function(phone10,amount,kind,note){const p=normalizePhone(phone10),n
 // Prevent paying a booking group twice and prevent partial invalid groups.
 const _payBookingGroupV10=payBookingGroup;
 payBookingGroup=function(idsStr){const ids=String(idsStr).split(',').filter(Boolean);const items=ids.map(findBooking).filter(Boolean);if(!items.length)return;if(items.some(x=>normalizePhone(x.b.phone)!==getActivePhone10())){toast('Оплатить можно только свою бронь');return;}return _payBookingGroupV10(idsStr);};
-// Paid passenger cancellation returns the booking fee to the internal demo wallet.
+// Paid passenger cancellation returns the booking fee to the Ali Coin wallet.
 const _cancelBookingV11=cancelBooking;
 cancelBooking=function(id){const f=findBooking(id);if(!f)return;const before=f.b.status;_cancelBookingV11(id);if(before==='Оплачена'&&f.b.status==='Отменена (возврат)')audit('booking_refund',f.b.id);}
 // Admin adjustments cannot create a negative balance.
