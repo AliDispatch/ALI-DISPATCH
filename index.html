@@ -1266,7 +1266,6 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 
 <script>
 // SMS state объявляем в самом начале скрипта, до любых обработчиков регистрации.
-var aliSmsRequestPhone = '';
 var aliSmsBusy = false;
 const KEY = 'ali_dispatch_mvp_v9';
 const PROFILE_KEY = 'ali_dispatch_profile_v9';
@@ -4170,7 +4169,6 @@ async function sendSMSCode() {
     });
     if (error) throw error;
 
-    aliSmsRequestPhone = phone;
     $('profilePhone').value = phone;
     $('waCodeInput').value = '';
     setStatus('Запрос принят. Проверьте SMS на номере +7 ' + phone + '.', 'success');
@@ -4222,21 +4220,15 @@ async function saveProfile() {
       const {error:consentError}=await window.aliSupabase.rpc('accept_current_ali_terms');
       if(consentError)throw consentError;
       $('waCodeInput').value = '';
-      aliSmsRequestPhone = '';
       _aliSaveLocalProfile();
       return;
     }
 
-    // ВАЖНО: если код введён, проверяем его сразу. Не требуем,
-    // чтобы переменная aliSmsRequestPhone сохранилась после перезагрузки вкладки.
+    // Если SMS-код ещё не введён — всегда запрашиваем его заново.
+    // Не используем состояние aliSmsRequestPhone: оно не должно блокировать регистрацию.
     if (!token) {
-      if (aliSmsRequestPhone !== phone) {
-        $('profilePhone').value = phone;
-        await sendSMSCode();
-      } else {
-        $('waCodeHint').textContent = 'Введите шестизначный код из SMS.';
-        toast('Введите код из SMS');
-      }
+      $('profilePhone').value = phone;
+      await sendSMSCode();
       return;
     }
 
@@ -4264,7 +4256,6 @@ async function saveProfile() {
     const {error:consentError}=await window.aliSupabase.rpc('accept_current_ali_terms');
     if(consentError)throw consentError;
     _aliSaveLocalProfile();
-    aliSmsRequestPhone = '';
     $('waCodeInput').value = '';
     $('waCodeHint').textContent = 'Номер подтверждён. Вход выполнен.';
   } catch (error) {
