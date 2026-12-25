@@ -896,9 +896,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
     <label>Код подтверждения по SMS</label>
     <div class="row" style="gap:8px">
       <input id="waCodeInput" type="text" inputmode="numeric" maxlength="8" placeholder="Введите SMS-код" style="flex:1" oninput="cleanDigitsOnlyInput(this)">
-      <button id="sendSmsCodeBtn" class="btn small" type="button" style="flex:0 0 auto" onclick="sendSMSCode()">Получить SMS-код</button>
+      <button id="sendSmsCodeBtn" class="btn small sms-send-btn" type="button" style="flex:0 0 auto" onclick="window.sendSMSCode()">Получить SMS-код</button>
     </div>
-    <div id="waCodeHint" class="tiny" style="margin-top:6px">Укажите имя и номер, затем запросите настоящий код по SMS.</div>
+    <div id="waCodeHint" class="tiny sms-status" role="status" aria-live="polite" style="margin-top:8px">Укажите имя и номер, затем запросите настоящий код по SMS.</div>
   </div>
   <div class="consent-stack" aria-label="Согласия для входа">
  <label class="consent-option"><input id="profileTermsCheck" type="checkbox"><span><b>Принимаю <a href="#" onclick="event.preventDefault();openLegalDocument('offer')">оферту и условия сервиса</a></b><small>Обязательно для входа. SMS-код можно запросить заранее.</small></span></label>
@@ -975,6 +975,13 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 #profileGate .consent-stack{margin:14px 0}
 #profileGate .consent-option{padding:12px 13px}
 @media(max-width:600px){.legal-card{padding:17px}.legal-head{align-items:flex-start}.legal-head h2{font-size:20px}}
+.sms-send-btn{min-width:154px;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:opacity .18s ease,transform .18s ease}
+.sms-send-btn:disabled{opacity:.72;cursor:wait}
+.sms-send-btn .sms-spinner{width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:aliSmsSpin .7s linear infinite}
+@keyframes aliSmsSpin{to{transform:rotate(360deg)}}
+.sms-status{min-height:18px;line-height:1.45}
+.sms-status.error{color:#ff8585}
+.sms-status.success{color:#65d6a6}
 </style>
 
 <!-- Модалка оформления брони -->
@@ -4115,56 +4122,73 @@ async function ensureTermsAccepted(){
 }
 
 async function sendSMSCode() {
-  const name = $('profileName').value.trim();
-  const phone = aliDigits($('profilePhone').value).slice(-10);
+  const btn = $('sendSmsCodeBtn');
+  const hint = $('waCodeHint');
+  const name = $('profileName')?.value.trim() || '';
+  const phone = aliDigits($('profilePhone')?.value || '').slice(-10);
 
-  // SMS-код — только подтверждение номера. Запрос кода не означает акцепт оферты.
-  if (!name || phone.length !== 10 || !isValidPhone10(phone)) {
-    toast('Сначала укажите имя и корректный номер телефона');
+  const setStatus = (message, type='') => {
+    if (hint) {
+      hint.textContent = message;
+      hint.classList.remove('error','success');
+      if (type) hint.classList.add(type);
+    }
+  };
+
+  if (aliSmsBusy) return;
+  if (!name) {
+    setStatus('Сначала укажите имя.', 'error');
+    toast('Сначала укажите имя');
+    $('profileName')?.focus();
     return;
   }
-
+  if (phone.length !== 10 || !isValidPhone10(phone)) {
+    setStatus('Проверьте номер: после +7 должно быть ровно 10 цифр.', 'error');
+    toast('Проверьте номер телефона');
+    $('profilePhone')?.focus();
+    return;
+  }
   if (!window.aliSupabase?.auth) {
+    setStatus('Сервис авторизации ещё загружается. Обновите страницу.', 'error');
     toast('Нет соединения с Supabase Auth. Обновите страницу.');
     return;
   }
 
-  if (aliSmsBusy) return;
   aliSmsBusy = true;
-
-  const btn = $('sendSmsCodeBtn');
   if (btn) {
     btn.disabled = true;
-    btn.textContent = 'Отправляем…';
+    btn.innerHTML = '<span class="sms-spinner" aria-hidden="true"></span> Отправляем';
+    btn.setAttribute('aria-busy','true');
   }
+  setStatus('Отправляем запрос в SMS-сервис…');
 
   try {
     const { error } = await window.aliSupabase.auth.signInWithOtp({
       phone: aliE164Phone(phone),
       options: { shouldCreateUser: true, channel: 'sms' }
     });
-
     if (error) throw error;
 
     aliSmsRequestPhone = phone;
     $('profilePhone').value = phone;
     $('waCodeInput').value = '';
-    $('waCodeHint').textContent =
-      'SMS отправлено. После получения кода отметьте оба согласия и нажмите «Подтвердить номер и продолжить».';
+    setStatus('Запрос принят. Проверьте SMS на номере +7 ' + phone + '.', 'success');
     toast('SMS отправлено. Проверьте сообщения.');
   } catch (error) {
     console.error('ALI DISPATCH SMS request failed:', error);
     const message = error?.message || 'ошибка отправки';
-    $('waCodeHint').textContent = 'Не удалось отправить SMS: ' + message;
+    setStatus('SMS не отправлено: ' + message, 'error');
     toast('SMS не отправлено: ' + message);
   } finally {
     aliSmsBusy = false;
     if (btn) {
       btn.disabled = false;
+      btn.removeAttribute('aria-busy');
       btn.textContent = 'Получить SMS-код';
     }
   }
 }
+window.sendSMSCode = sendSMSCode;
 
 async function saveProfile() {
   const name = $('profileName').value.trim();
