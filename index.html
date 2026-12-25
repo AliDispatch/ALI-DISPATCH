@@ -525,7 +525,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
       <p>✓ Можно забронировать сразу несколько мест</p>
       <p>✓ Цена известна до бронирования (с надбавкой +200 ₸)</p>
       <p>✓ Все билеты сразу появляются в разделе «Мои билеты»</p>
-      <div class="notice">Демо-версия: онлайн-оплата имитируется. Реальные деньги не списываются.</div>
+      <div class="notice">Бронирование оплачивается Ali Coin через защищённую оплату Kaspi. Стоимость самой поездки оплачивается водителю напрямую.</div>
     </div>
   </div>
   <div id="tripResultsSection" style="margin-top:24px"><h2>Доступные поездки</h2><div id="tripResults"></div></div>
@@ -838,7 +838,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 </section>
 </main>
 
-<footer class="footer"><div class="wrap">ALI DISPATCH · Демонстрационный прототип · <button class="btn small admin-entry" type="button" onclick="openAdminModal()">Вход администратора</button></div></footer>
+<footer class="footer"><div class="wrap">ALI DISPATCH · Междугородние поездки по Казахстану · <button class="btn small admin-entry" type="button" onclick="openAdminModal()">Вход администратора</button></div></footer>
 
 <!-- Иконка и окно техподдержки в правом нижнем углу -->
 <button id="supportFab" class="support-fab" type="button" title="Техподдержка" onclick="toggleSupportBox()">
@@ -953,7 +953,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
     <p><b>5. Размещение поездки и бронирование.</b> Водитель отвечает за точность маршрута, даты и времени отправления, места посадки и высадки, сведений об автомобиле, количестве свободных мест и установленной им стоимости перевозки. Пассажир до подтверждения бронирования проверяет маршрут, дату, время, место, стоимость и данные водителя. Бронирование считается оформленным после успешного подтверждения системой и появления записи в разделе билетов/поездок. Электронная запись подтверждает бронирование места в Сервисе, но не заменяет документы, которые могут требоваться для самой перевозки.</p>
     <p><b>6. Стоимость и комиссия Сервиса.</b> Стоимость фактической перевозки указывается в карточке поездки. Если интерфейсом не предусмотрен приём этой суммы Оператором, пассажир оплачивает перевозку непосредственно водителю согласованным сторонами способом. За онлайн-бронирование Сервис взимает комиссию <b>500 ₸ за каждое забронированное место</b>, если до подтверждения бронирования на экране не указана иная сумма. Размер и состав платежа должны быть показаны пользователю до списания. Комиссия Сервиса не является стоимостью перевозки и не заменяет оплату водителю.</p>
     <p><b>7. Ali Coin и пополнение.</b> Ali Coin — внутренние учётные единицы Сервиса, используемые для оплаты функций бронирования. Для расчётов внутри Сервиса действует соотношение 1 Ali Coin = 1 ₸ учётной стоимости. Баланс не является банковским счётом, электронными деньгами, вкладом или платёжным средством вне Сервиса; монеты не предназначены для перевода между пользователями и не подлежат обмену на наличные или выводу. Пополнение доступно через платёжную страницу Qut Pay/Kaspi либо иные способы, прямо показанные в интерфейсе. Зачисление производится после подтверждения оплаты платёжным сервисом. При ошибочном, повторном или несанкционированном платеже пользователь должен обратиться в поддержку и приложить сведения об операции. Оператор рассматривает обращение и производит возврат денежных средств в случаях и порядке, предусмотренных законодательством и правилами применимого платёжного сервиса. Нельзя требовать возврат только в Ali Coin вместо денежного возврата, если закон предусматривает возврат денег.</p>
-    <p><b>8. Отмена, возврат и неоказание услуги.</b> При добровольной отмене пассажиром бронирования не позднее чем за <b>4 часа до отправления</b> комиссия за бронирование возвращается на внутренний баланс Ali Coin. При отмене менее чем за 4 часа обычный возврат комиссии по правилам Сервиса не производится, кроме случаев, когда возврат обязателен по закону, поездка отменена водителем/Оператором либо услуга не оказана по причинам, за которые отвечает соответствующая сторона. Если поездка отменена водителем или не состоялась, пользователь вправе обратиться за возвратом списанной комиссии и/или денег за неоказанную услугу. Положения этого раздела не ограничивают императивные права потребителя по законодательству Республики Казахстан.</p>
+    <p><b>8. Отмена, возврат и неоказание услуги.</b> При добровольной отмене пассажиром бронирования не позднее чем за <b>8 часов до отправления</b> комиссия за бронирование возвращается на внутренний баланс Ali Coin. При отмене менее чем за 8 часов обычный возврат комиссии по правилам Сервиса не производится, кроме случаев, когда возврат обязателен по закону, поездка отменена водителем/Оператором либо услуга не оказана по причинам, за которые отвечает соответствующая сторона. Если поездка отменена водителем или не состоялась, пользователь вправе обратиться за возвратом списанной комиссии и/или денег за неоказанную услугу. Положения этого раздела не ограничивают императивные права потребителя по законодательству Республики Казахстан.</p>
     <p><b>9. Проверка водителей и пользовательский контент.</b> Оператор вправе запрашивать документы и фотографии для проверки заявки водителя, проверять полноту сведений, отклонять неполные заявки и приостанавливать публикацию до проверки. Проверка Сервисом не является государственной проверкой, страхованием, гарантией личности, квалификации, технического состояния автомобиля или безопасности поездки. Пользователь гарантирует наличие прав на размещаемые материалы и согласие лиц, чьи персональные данные или изображения он загружает.</p>
     <p><b>10. Ограничение доступа и безопасность.</b> При подозрении на мошенничество, угрозе безопасности, нарушении условий, поступлении обоснованных жалоб или требовании уполномоченного органа Оператор вправе временно ограничить отдельные функции, скрыть поездку либо заблокировать аккаунт. По возможности пользователю сообщаются причина и способ обращения для пересмотра решения. Ограничение доступа не прекращает обязательства по уже оплаченным услугам и не лишает пользователя законных требований.</p>
     <p><b>11. Уведомления и поддержка.</b> Оператор вправе направлять необходимые сервисные SMS и уведомления о входе, безопасности аккаунта, бронировании, оплате и изменениях поездки. Рекламные и маркетинговые сообщения направляются только при наличии отдельного согласия пользователя. Обращения направляются по контактам Оператора, указанным в разделе 1; при обращении рекомендуется указать номер телефона аккаунта, дату операции и номер бронирования, не передавая пароль или одноразовый код.</p>
@@ -1215,36 +1215,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase}
 </div>
 
 
-<!-- Демо-пополнение внутреннего счёта с карты -->
-<div id="cardTopUpModal" class="profile-gate hidden">
-  <div class="profile-card" style="max-width:440px">
-    <div class="eyebrow">ДЕМО-ОПЛАТА КАРТОЙ</div>
-    <h2 style="margin-top:6px">Пополнение счёта</h2>
-    <p class="tiny" style="margin-top:0">Имитация пополнения с банковской карты. Реальные деньги не списываются.</p>
-    <div class="field">
-      <label>Номер карты (16 цифр)</label>
-      <input id="cardNumInput" type="text" inputmode="numeric" maxlength="19" placeholder="4400 4301 1234 5678" oninput="formatCardNumInput(this)">
-    </div>
-    <div class="two">
-      <div class="field">
-        <label>Срок (MM/YY)</label>
-        <input id="cardExpInput" type="text" inputmode="numeric" maxlength="5" placeholder="12/28" oninput="formatCardExpInput(this)">
-      </div>
-      <div class="field">
-        <label>CVV (3 цифры)</label>
-        <input id="cardCvvInput" type="password" inputmode="numeric" maxlength="3" placeholder="123" oninput="cleanDigitsOnlyInput(this)">
-      </div>
-    </div>
-    <div class="field">
-      <label>Сумма пополнения, ₸</label>
-      <input id="cardAmountInput" type="text" inputmode="numeric" placeholder="1000" value="1000" oninput="cleanDigitsOnlyInput(this)">
-    </div>
-    <div class="actions" style="margin-top:12px">
-      <button class="btn green" style="flex:1" type="button" onclick="submitCardTopUp()">Пополнить (демо)</button>
-      <button class="btn" type="button" onclick="closeCardTopUpModal()">Отмена</button>
-    </div>
-  </div>
-</div>
+
 
 <!-- Модалка отмены пассажирского заказа или всего рейса водителем -->
 <div id="driverCancelModal" class="profile-gate hidden">
@@ -2138,7 +2109,7 @@ async function openBooking(id) {
       <p class="muted">${dateFmt(selectedTrip.date)} · ${esc(selectedTrip.time)} · ${esc(selectedTrip.car)}</p>
       <div class="row"><span>Цена поездки (+200 ₸)</span><b>${money(passengerPrice(selectedTrip))}</b></div>
       <div class="row"><span>К оплате за бронь сейчас</span><b style="color:var(--accent)">${money(BOOKING_PRICE)} / место</b></div>
-      <p class="tiny">Комиссия ALI DISPATCH: 500 Ali Coin за место. При добровольной отмене не позднее чем за 4 часа комиссия возвращается на Ali Coin. Тариф поездки оплачивается водителю напрямую.</p><p class="tiny">Контакты водителя и электронный билет откроются после оплаты брони.</p>
+      <p class="tiny">Комиссия ALI DISPATCH: 500 Ali Coin за место. При добровольной отмене не позднее чем за 8 часов комиссия возвращается на Ali Coin. Тариф поездки оплачивается водителю напрямую.</p><p class="tiny">Контакты водителя и электронный билет откроются после оплаты брони.</p>
     </div>`;
   $('pickupTime').value = selectedTrip.time;
   $('pickup').value = '';
@@ -2230,20 +2201,20 @@ function showPaymentGroup(t, bookings) {
       <p>К оплате за бронь: <b class="price">${money(sum)}</b></p>
       <div class="notice">Нажмите «Оплатить бронь» — статус сразу станет «Оплачена» и откроется билет с возможностью печати.</div>
       <div class="actions" style="margin-top:12px">
-        <button class="btn green" type="button" style="flex:1" onclick="payDemoGroup('${ids}')">Оплатить бронь (${money(sum)})</button>
+        <button class="btn green" type="button" style="flex:1" onclick="payBookingGroup('${ids}')">Оплатить бронь (${money(sum)})</button>
         <button class="btn" type="button" onclick="printTicketModal()">Распечатать</button>
       </div>
     </div>`;
   $('ticketModal').classList.remove('hidden');
 }
 
-async function payDemoGroup(idsStr) {
+async function payBookingGroup(idsStr) {
   const ids=String(idsStr||'').split(',').filter(Boolean);
   if(!ids.length)return;
   const {data,error}=await window.aliSupabase.rpc('pay_booking_group',{p_booking_ids:ids});
   if(error){
     console.error('pay_booking_group:',error);
-    toast(error.message==='INSUFFICIENT_BALANCE'?'Недостаточно средств на общем счёте. Пополните счёт через администратора для теста.':'Не удалось оплатить бронь: '+error.message);
+    toast(error.message==='INSUFFICIENT_BALANCE'?'Недостаточно Ali Coin. Откройте «Мой счёт», пополните баланс через Kaspi и повторите оплату.':'Не удалось оплатить бронь: '+error.message);
     await syncRemoteData();return;
   }
   await syncRemoteData();
@@ -2265,8 +2236,8 @@ async function cancelBooking(id) {
   const found=findBooking(id);if(!found)return;const t=found.t,b=found.b;
   if(String(b.status).startsWith('Отменена'))return;
   const paid=b.status==='Оплачена';
-  const hoursLeft=(tripStartTimestamp(t)-Date.now())/3600000,refund=paid&&hoursLeft>=4;
-  const msg=paid?(refund?'Отменить билет? До поездки не менее 4 часов — комиссия вернётся на Ali Coin.':'Отменить билет? До поездки менее 4 часов — обычный возврат комиссии не предусмотрен.'):'Отменить бронь?';
+  const hoursLeft=(tripStartTimestamp(t)-Date.now())/3600000,refund=paid&&hoursLeft>=8;
+  const msg=paid?(refund?'Отменить билет? До поездки не менее 8 часов — комиссия вернётся на Ali Coin.':'Отменить билет? До поездки менее 8 часов — обычный возврат комиссии не предусмотрен.'):'Отменить бронь?';
   showSiteConfirm('Отмена билета',msg,async()=>{
     if(t.remote){
       const {data,error}=await window.aliSupabase.rpc('cancel_my_booking',{p_booking_id:id});
@@ -2302,11 +2273,11 @@ function showTicket(t, b) {
       <div class="row"><b>Статус</b><span class="pill ${isPaid ? 'green' : 'red'}" style="flex:0 0 auto">${esc(b.status)}</span></div>
       <div class="row" style="margin-top:8px"><b>Цена поездки (+200 ₸)</b><b>${money(b.tripPrice || passengerPrice(t))}</b></div>
       <div class="row" style="margin-top:8px"><b>Оплачена бронь</b><strong class="price">${money(b.amount)}</strong></div>
-      <div class="notice" style="margin-top:10px">Комиссия за бронирование: 500 Ali Coin за место. При добровольной отмене не позднее чем за 4 часа до отправления комиссия возвращается на Ali Coin. При отмене менее чем за 4 часа обычный возврат не предусмотрен. Обязательные права потребителя по закону сохраняются. Стоимость поездки оплачивается водителю напрямую.</div>
+      <div class="notice" style="margin-top:10px">Комиссия за бронирование: 500 Ali Coin за место. При добровольной отмене не позднее чем за 8 часов до отправления комиссия возвращается на Ali Coin. При отмене менее чем за 8 часов обычный возврат не предусмотрен. Обязательные права потребителя по закону сохраняются. Стоимость поездки оплачивается водителю напрямую.</div>
       ${isPaid ? `<div class="notice">${t.driverPhotoUrl ? `<img src="${esc(t.driverPhotoUrl)}" alt="Фото водителя" style="width:76px;height:76px;object-fit:cover;border-radius:50%;display:block;margin-bottom:8px">` : ''}Контакт водителя: <b>${esc(formatPhone10(t.phone))}</b><br>Госномер: <b>${esc(t.plate)}</b></div>` : ''}
       <p class="tiny">Код билета предъявите водителю при посадке.</p>
       <div class="actions" style="margin-top:12px">
-        ${!isPaid ? `<button class="btn green" type="button" onclick="payDemoGroup('${esc(b.id)}')">Оплатить бронь (${money(b.amount)})</button>` : ''}
+        ${!isPaid ? `<button class="btn green" type="button" onclick="payBookingGroup('${esc(b.id)}')">Оплатить бронь (${money(b.amount)})</button>` : ''}
         <button class="btn primary" type="button" onclick="printTicketModal()">Распечатать билет</button>
       </div>
     </div>`;
@@ -2387,7 +2358,7 @@ function renderMyTickets() {
           <span class="pill">Бронь: ${money(b.amount)}</span>
         </div>
         <div class="actions">
-          ${wait && !finished ? `<button class="btn small green" type="button" onclick="payDemoGroup('${b.id}')">Оплатить бронь (${money(b.amount)})</button>` : ''}
+          ${wait && !finished ? `<button class="btn small green" type="button" onclick="payBookingGroup('${b.id}')">Оплатить бронь (${money(b.amount)})</button>` : ''}
           ${paid ? `<button class="btn small primary" type="button" onclick="showTicket(findBooking('${b.id}').t, findBooking('${b.id}').b)">Открыть билет</button>` : ''}
           ${t.status === 'В пути' ? `<button class="btn small green" type="button" onclick="openSatMapModal(${t.id})">🛰 На карте</button>` : ''}
           ${!cancelled && !finished ? `<button class="btn small danger" type="button" onclick="cancelBooking('${b.id}')">Отменить бронь (без возврата)</button>` : ''}
